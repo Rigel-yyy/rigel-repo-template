@@ -2,7 +2,7 @@
 # Install: uvx pre-commit install
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.11.0
+    rev: v0.17.6
     hooks:
       - id: ruff-check
         files: ^(checks|tests)/

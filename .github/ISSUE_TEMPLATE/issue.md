@@ -1,6 +1,6 @@
 ---
 name: 问题、需求或讨论
-description: 使用共用模板记录议题；类型与路由由标签表达
+about: 使用共用模板记录议题；类型与路由由标签表达
 labels: [needs-triage]
 ---
 

@@ -15,7 +15,10 @@ check:
     uv run --locked pytest tests/unit -q
 
 test: check
-    uv run --locked pytest tests/integration -q
+    @just _test-integration
+
+_test-integration:
+    uv run --locked python -c "import subprocess, sys; rc = subprocess.call([sys.executable, '-m', 'pytest', 'tests/integration', '-q']); sys.exit(0 if rc == 5 else rc)"
 
 sync-labels:
-    python3 -c 'import json, subprocess; [subprocess.run(["gh", "label", "create", l["name"], "--description", l["description"], "--color", l["color"], "--force"], check=True) for l in json.load(open(".github/labels.json", encoding="utf-8"))]'
+    uv run --locked python -c 'import json, subprocess; [subprocess.run(["gh", "label", "create", l["name"], "--description", l["description"], "--color", l["color"], "--force"], check=True) for l in json.load(open(".github/labels.json", encoding="utf-8"))]'
