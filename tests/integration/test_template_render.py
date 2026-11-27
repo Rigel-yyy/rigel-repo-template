@@ -401,8 +401,9 @@ def test_rendered_just_test_fails_on_real_integration_failure(tmp_path: Path) ->
     dst = tmp_path / "failing-app"
     _render(dst, PYTHON_DEFAULT)
     subprocess.run(["just", "setup"], cwd=dst, check=True)
+    # B011 flags bare `assert False`; a comparison failure reaches pytest instead of Ruff.
     (dst / "tests/integration/test_fail.py").write_text(
-        "def test_boom() -> None:\n    assert False\n",
+        "def test_boom() -> None:\n    assert 1 == 2\n",
         encoding="utf-8",
     )
 
@@ -413,8 +414,10 @@ def test_rendered_just_test_fails_on_real_integration_failure(tmp_path: Path) ->
         capture_output=True,
         text=True,
     )
-    assert result.returncode != 0
-    assert "test_boom" in result.stdout + result.stderr
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1
+    assert "All checks passed!" in combined
+    assert "FAILED tests/integration/test_fail.py::test_boom" in combined
 
 
 def test_rendered_just_test_preserves_collection_error_exit(tmp_path: Path) -> None:
@@ -446,7 +449,8 @@ def test_render_escapes_arbitrary_description_in_toml_python_and_markdown(
 ) -> None:
     dst = tmp_path / "quoted-app"
     project_name = 'Quoted "Pipe" | App'
-    description = 'Quotes " backslash \\ triple """ pipe | unicode 中文'
+    astral = "\U0001f600"
+    description = f'Quotes " backslash \\ triple """ pipe | unicode 中文 astral {astral} end'
     _render(
         dst,
         {
@@ -472,7 +476,9 @@ def test_render_escapes_arbitrary_description_in_toml_python_and_markdown(
     cells = re.split(r"(?<!\\)\|", row)
     assert len(cells) == 4
     assert cells[1].strip() == 'Quoted "Pipe" \\| App'
-    assert cells[2].strip() == 'Quotes " backslash \\ triple """ pipe \\| unicode 中文'
+    assert cells[2].strip() == (
+        f'Quotes " backslash \\ triple """ pipe \\| unicode 中文 astral {astral} end'
+    )
 
 
 def test_github_owner_routes_pr_check_caller_only(tmp_path: Path) -> None:
@@ -492,15 +498,23 @@ def test_github_owner_routes_pr_check_caller_only(tmp_path: Path) -> None:
     ("field", "value"),
     [
         ("project_slug", "Bad Slug!"),
+        ("project_slug", "bad-app\n"),
         ("project_name", ""),
+        ("project_name", "line\nbreak"),
         ("package_name", "bad-name"),
+        ("package_name", "bad_app\n"),
         ("python_version", "3"),
         ("python_version", "3.x.y"),
         ("python_version", "3.11"),
         ("python_version", "3.12.4"),
+        ("python_version", "3.12\n"),
         ("description", "line one\nline two"),
         ("description", "carriage\rreturn"),
+        ("description", "tab\there"),
+        ("description", "control\x01char"),
+        ("description", "delete\x7fchar"),
         ("github_owner", "bad owner"),
+        ("github_owner", "Rigel-yyy\n"),
     ],
 )
 def test_invalid_answers_fail_copier_validation(tmp_path: Path, field: str, value: str) -> None:

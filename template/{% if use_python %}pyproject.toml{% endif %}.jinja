@@ -1,7 +1,7 @@
 [project]
 name = "{{ project_slug }}"
 version = "0.1.0"
-description = {{ description | tojson }}
+description = "{{ description | replace('\\', '\\\\') | replace('"', '\\"') }}"
 requires-python = ">={{ python_version }}"
 dependencies = []
 

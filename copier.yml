@@ -20,24 +20,24 @@ _skip_if_exists:
 project_name:
   type: str
   help: Human-readable project name (e.g. "My Tool")
-  validator: "{% if not project_name.strip() %}project_name must not be empty{% endif %}"
+  validator: "{% if not project_name.strip() %}project_name must not be empty{% endif %}{% if project_name | regex_search('[\\r\\n]') %}project_name must be a single line{% endif %}"
 
 project_slug:
   type: str
   help: Repository slug in kebab-case (e.g. "my-tool")
   default: "{{ project_name | lower | replace(' ', '-') | replace('_', '-') }}"
-  validator: "{% if not (project_slug | regex_search('^[a-z0-9][a-z0-9-]*$')) %}must match ^[a-z0-9][a-z0-9-]*${% endif %}"
+  validator: "{% if not (project_slug | regex_search('^[a-z0-9][a-z0-9-]*$')) %}must match ^[a-z0-9][a-z0-9-]*${% endif %}{% if project_slug != project_slug.strip() %}project_slug must not have surrounding whitespace{% endif %}"
 
 description:
   type: str
   help: One-line summary of the repository
-  validator: "{% if not description.strip() %}description must not be empty{% endif %}{% if description | regex_search('[\\r\\n]') %}description must be a single line{% endif %}"
+  validator: "{% if not description.strip() %}description must not be empty{% endif %}{% if description | regex_search('[\\r\\n]') %}description must be a single line{% endif %}{% if description | regex_search('[\\\\x00-\\\\x1f\\\\x7f]') %}description must not contain control characters{% endif %}"
 
 github_owner:
   type: str
   help: GitHub owner (user or org)
   default: Rigel-yyy
-  validator: "{% if not (github_owner | regex_search('^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$')) %}must be a valid GitHub user or organization{% endif %}"
+  validator: "{% if not (github_owner | regex_search('^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$')) %}must be a valid GitHub user or organization{% endif %}{% if github_owner != github_owner.strip() %}github_owner must not have surrounding whitespace{% endif %}"
 
 use_python:
   type: bool
@@ -49,14 +49,14 @@ package_name:
   when: "{{ use_python }}"
   help: Python import package name under src/
   default: "{{ project_slug | replace('-', '_') }}"
-  validator: "{% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}must be valid snake_case identifier{% endif %}"
+  validator: "{% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}must be valid snake_case identifier{% endif %}{% if package_name != package_name.strip() %}package_name must not have surrounding whitespace{% endif %}"
 
 python_version:
   type: str
   when: "{{ use_python }}"
   help: Minimum and CI Python version
   default: "3.12"
-  validator: "{% if not (python_version | regex_search('^3[.](1[2-9]|[2-9][0-9])$')) %}must be an explicit 3.N version with N >= 12{% endif %}"
+  validator: "{% if not (python_version | regex_search('^3[.](1[2-9]|[2-9][0-9])$')) %}must be an explicit 3.N version with N >= 12{% endif %}{% if python_version != python_version.strip() %}python_version must not have surrounding whitespace{% endif %}"
 
 use_web_ts:
   type: bool

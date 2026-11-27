@@ -106,14 +106,15 @@ def test_ci_installs_just_before_running_integration_tests() -> None:
     # infrastructure reasons rather than product behavior.
     doc = _load("ci.yml")
     steps = doc["jobs"]["python"]["steps"]
-    uses = [step.get("uses") for step in steps]
-    assert "extractions/setup-just@v2" in uses
-    checkout_index = uses.index("actions/checkout@v4")
-    just_index = uses.index("extractions/setup-just@v2")
-    pytest_index = next(
-        index for index, step in enumerate(steps) if step.get("run") == "uv run --locked pytest -q"
-    )
-    assert checkout_index < just_index < pytest_index
+    assert [step.get("uses") for step in steps if "uses" in step] == [
+        "actions/checkout@v4",
+        "extractions/setup-just@v2",
+        "astral-sh/setup-uv@v5",
+        "pnpm/action-setup@v4",
+        "actions/setup-node@v4",
+    ]
+    run_commands = [step.get("run") for step in steps if "run" in step]
+    assert run_commands[-1] == "uv run --locked pytest -q"
 
 
 def test_ci_aggregate_cannot_hide_python_failure() -> None:

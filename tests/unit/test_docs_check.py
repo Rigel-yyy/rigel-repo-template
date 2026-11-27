@@ -169,6 +169,39 @@ def test_percent_encoded_and_angle_bracket_local_links_resolve(tmp_path: Path) -
     assert check_repo(tmp_path) == []
 
 
+def test_percent_encoded_nul_link_reports_diagnostic(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A decoded NUL must become a link diagnostic, not an uncaught ValueError traceback.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "README.md", "[nul](a%00b.md)\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert "invalid link target" in errors[0]
+    assert "a%00b.md" in errors[0]
+
+    assert main(["--root", str(tmp_path), "--max-units", "1000"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out.startswith("[x] ")
+    assert "a%00b.md" in captured.out
+    assert captured.err == ""
+
+
+def test_unclosed_indented_fence_reports_diagnostic(tmp_path: Path) -> None:
+    # An unclosed fence must not silently hide every later link without an actionable finding.
+    _init_minimal_valid_repo(tmp_path)
+    _write(
+        tmp_path,
+        "README.md",
+        "- example:\n\n    ```markdown\n    [fake](missing.md)\n\n[dead](docs/records/old.md)\n",
+    )
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert errors[0].startswith("README.md: ")
+    assert "unclosed code fence" in errors[0]
+    assert "line 3" in errors[0]
+
+
 def test_reference_definitions_are_links_for_t1(tmp_path: Path) -> None:
     # Reference-style definitions are link declarations; ignoring them hides dead-record links.
     _init_minimal_valid_repo(tmp_path)

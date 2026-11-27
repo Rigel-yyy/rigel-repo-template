@@ -80,10 +80,11 @@ def _check_agents_budget(root: Path, max_units: int) -> list[str]:
     return []
 
 
-def _strip_fenced_code(text: str) -> str:
+def _strip_fenced_code(text: str) -> tuple[str, int | None]:
     stripped: list[str] = []
     active_fence: tuple[str, int] | None = None
-    for line in text.splitlines(keepends=True):
+    unclosed_line: int | None = None
+    for lineno, line in enumerate(text.splitlines(keepends=True), start=1):
         if active_fence is not None:
             marker, opening_length = active_fence
             close_re = re.compile(rf"^[ \t]*{re.escape(marker)}{{{opening_length},}}[ \t]*\r?\n?$")
@@ -96,17 +97,21 @@ def _strip_fenced_code(text: str) -> str:
         if opening:
             fence = opening.group(1)
             active_fence = (fence[0], len(fence))
+            unclosed_line = lineno
             stripped.append("\n" if line.endswith(("\r", "\n")) else "")
         else:
             stripped.append(line)
-    return "".join(stripped)
+    if active_fence is None:
+        unclosed_line = None
+    return "".join(stripped), unclosed_line
 
 
-def _active_links(text: str) -> list[str]:
-    without_code = INLINE_CODE_RE.sub("", _strip_fenced_code(text))
+def _active_links(text: str) -> tuple[list[str], int | None]:
+    stripped, unclosed_line = _strip_fenced_code(text)
+    without_code = INLINE_CODE_RE.sub("", stripped)
     targets = [angle or bare for angle, bare in MD_LINK_RE.findall(without_code)]
     targets.extend(angle or bare for angle, bare in REF_DEF_RE.findall(without_code))
-    return targets
+    return targets, unclosed_line
 
 
 def _check_living_links(root: Path) -> list[str]:
@@ -114,7 +119,13 @@ def _check_living_links(root: Path) -> list[str]:
     resolved_root = root.resolve()
     for doc in _living_docs(root):
         doc_rel = doc.relative_to(root).as_posix()
-        for target in _active_links(doc.read_text(encoding="utf-8")):
+        targets, unclosed_line = _active_links(doc.read_text(encoding="utf-8"))
+        if unclosed_line is not None:
+            errors.append(
+                f"{doc_rel}: unclosed code fence starting at line {unclosed_line}; "
+                "links after it were not checked."
+            )
+        for target in targets:
             if target.lower().startswith(SKIP_SCHEMES):
                 continue
 
@@ -122,7 +133,11 @@ def _check_living_links(root: Path) -> list[str]:
             if not path_part:
                 continue
 
-            resolved = (doc.parent / path_part).resolve()
+            try:
+                resolved = (doc.parent / path_part).resolve()
+            except (OSError, ValueError):
+                errors.append(f"{doc_rel}: invalid link target '{target}'.")
+                continue
             try:
                 target_rel = resolved.relative_to(resolved_root).as_posix()
             except ValueError:
