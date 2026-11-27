@@ -86,6 +86,9 @@ def test_ci_runs_quality_checks_docs_and_frontend_prerequisites() -> None:
 
     steps = doc["jobs"]["python"]["steps"]
     commands = [step.get("run") for step in steps if "run" in step]
+    assert any(step.get("uses") == "astral-sh/setup-uv@v5" for step in steps)
+    assert "uv python install 3.12" in commands
+    assert "uv sync --locked" in commands
     assert "uv run --locked ruff check checks tests" in commands
     assert "uv run --locked ruff format --check checks tests" in commands
     assert "uv run --locked ty check checks" in commands
