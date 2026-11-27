@@ -22,6 +22,10 @@ DEAD_PREFIXES = ("docs/records/", "docs/superpowers/")
 SKIP_SCHEMES = ("http://", "https://", "mailto:")
 
 
+class _UnreadableDocError(Exception):
+    pass
+
+
 def weighted_length(text: str) -> int:
     return len(CJK_RE.findall(text)) + len(WORD_RE.findall(text))
 
@@ -50,14 +54,35 @@ def _living_docs(root: Path) -> list[Path]:
     return docs
 
 
+def _printable(text: str) -> str:
+    return "".join(
+        f"\\x{ord(char):02x}" if unicodedata.category(char) == "Cc" else char for char in text
+    )
+
+
+def _read_doc(path: Path, shown: str) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        raise _UnreadableDocError(
+            f"{shown}: not valid UTF-8 (byte {error.start}: {error.reason})."
+        ) from None
+    except OSError as error:
+        raise _UnreadableDocError(
+            f"{shown}: cannot read file ({error.strerror or error})."
+        ) from None
+
+
 def _check_claude_purity(root: Path) -> list[str]:
     claude = root / "CLAUDE.md"
     if not claude.is_file():
         return ["CLAUDE.md is missing (expected single '@AGENTS.md' pointer)."]
 
-    lines = [
-        line.strip() for line in claude.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
+    try:
+        text = _read_doc(claude, "CLAUDE.md")
+    except _UnreadableDocError as error:
+        return [str(error)]
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
     non_headings = [line for line in lines if not ATX_HEADING_RE.match(line)]
     headings = [line for line in lines if ATX_HEADING_RE.match(line)]
     if non_headings != ["@AGENTS.md"] or len(headings) > 1:
@@ -72,7 +97,11 @@ def _check_agents_budget(root: Path, max_units: int) -> list[str]:
     if not agents.is_file():
         return ["AGENTS.md is missing."]
 
-    units = weighted_length(agents.read_text(encoding="utf-8"))
+    try:
+        text = _read_doc(agents, "AGENTS.md")
+    except _UnreadableDocError as error:
+        return [str(error)]
+    units = weighted_length(text)
     if units > max_units:
         return [
             f"AGENTS.md exceeds size cap: {units} weighted units (max {max_units}). "
@@ -115,21 +144,20 @@ def _active_links(text: str) -> tuple[list[str], int | None]:
     return targets, unclosed_line
 
 
-def _printable(text: str) -> str:
-    return "".join(
-        f"\\x{ord(char):02x}" if unicodedata.category(char) == "Cc" else char for char in text
-    )
-
-
 def _check_living_links(root: Path) -> list[str]:
     errors: list[str] = []
     resolved_root = root.resolve()
     for doc in _living_docs(root):
-        doc_rel = doc.relative_to(root).as_posix()
-        targets, unclosed_line = _active_links(doc.read_text(encoding="utf-8"))
+        shown_doc = _printable(doc.relative_to(root).as_posix())
+        try:
+            text = _read_doc(doc, shown_doc)
+        except _UnreadableDocError as error:
+            errors.append(str(error))
+            continue
+        targets, unclosed_line = _active_links(text)
         if unclosed_line is not None:
             errors.append(
-                f"{doc_rel}: unclosed code fence starting at line {unclosed_line}; "
+                f"{shown_doc}: unclosed code fence starting at line {unclosed_line}; "
                 "links after it were not checked."
             )
         for target in targets:
@@ -144,27 +172,27 @@ def _check_living_links(root: Path) -> list[str]:
             try:
                 resolved = (doc.parent / path_part).resolve()
             except (OSError, ValueError):
-                errors.append(f"{doc_rel}: invalid link target '{shown}'.")
+                errors.append(f"{shown_doc}: invalid link target '{shown}'.")
                 continue
             try:
                 target_rel = resolved.relative_to(resolved_root).as_posix()
             except ValueError:
-                errors.append(f"{doc_rel}: link escapes repository root '{shown}'.")
+                errors.append(f"{shown_doc}: link escapes repository root '{shown}'.")
                 continue
 
             if _is_dead_rel(target_rel):
                 errors.append(
-                    f"{doc_rel}: T1 violation: living doc must not link to dead record "
+                    f"{shown_doc}: T1 violation: living doc must not link to dead record "
                     f"'{_printable(target_rel)}' (cite by plain-text name/date instead)."
                 )
                 continue
             try:
                 exists = resolved.exists()
             except (OSError, ValueError):
-                errors.append(f"{doc_rel}: invalid link target '{shown}'.")
+                errors.append(f"{shown_doc}: invalid link target '{shown}'.")
                 continue
             if not exists:
-                errors.append(f"{doc_rel}: broken link target '{shown}'.")
+                errors.append(f"{shown_doc}: broken link target '{shown}'.")
     return errors
 
 
