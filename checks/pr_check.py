@@ -7,8 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-WATERMARK_RE = re.compile(r"<!--\s*pr tpl:(v\d+)\b")
-FLOOR_RE = re.compile(r"^(CONTEXT\.md|pyproject\.toml|src/|web/package\.json|web/src/)")
+WATERMARK_RE = re.compile(r"<!--\s*pr tpl:(v\d+)(?:\s[\s\S]*?)?\s*-->")
+FLOOR_RE = re.compile(r"^(?:CONTEXT\.md$|pyproject\.toml$|src/|web/package\.json$|web/src/)")
 
 BEHAVIOR_HEADINGS = (
     "Capability delta",
@@ -40,9 +40,9 @@ def extract_template_version(template_text: str) -> str | None:
 
 def parse_classification(body: str) -> str | None:
     normalized = body.replace("\r\n", "\n")
+    without_comments = re.sub(r"<!--.*?(?:-->|$)", "", normalized, flags=re.DOTALL)
     in_section = False
-    in_comment = False
-    for raw_line in normalized.splitlines():
+    for raw_line in without_comments.splitlines():
         line = raw_line.strip()
         if line.startswith("## 分级"):
             in_section = True
@@ -50,14 +50,6 @@ def parse_classification(body: str) -> str | None:
         if in_section and line.startswith("## "):
             break
         if not in_section:
-            continue
-        if in_comment:
-            if "-->" in line:
-                in_comment = False
-            continue
-        if line.startswith("<!--"):
-            if "-->" not in line:
-                in_comment = True
             continue
         if not line:
             continue
@@ -159,17 +151,25 @@ def main(argv: list[str] | None = None) -> int:
     if not template_path.is_file():
         print(f"[x] template not found: {template_path}")
         return 1
-    template_text = template_path.read_text(encoding="utf-8")
-    if args.body_file:
-        body = Path(args.body_file).read_text(encoding="utf-8")
-    else:
-        body = os.environ.get("PR_BODY", "")
+    try:
+        template_text = template_path.read_text(encoding="utf-8")
+        if args.body_file:
+            body = Path(args.body_file).read_text(encoding="utf-8")
+        else:
+            body = os.environ.get("PR_BODY", "")
 
-    if args.changed_files_file:
-        raw = Path(args.changed_files_file).read_text(encoding="utf-8")
-        changed_files = [line.strip() for line in raw.splitlines() if line.strip()]
-    else:
-        changed_files = _git_changed_files(args.base_ref)
+        if args.changed_files_file:
+            raw = Path(args.changed_files_file).read_text(encoding="utf-8")
+            changed_files = [line.strip() for line in raw.splitlines() if line.strip()]
+        else:
+            changed_files = _git_changed_files(args.base_ref)
+    except (OSError, UnicodeError, subprocess.SubprocessError) as error:
+        detail = str(error)
+        if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+            detail = error.stderr.strip()
+        print(f"::error::unable to read PR check inputs: {detail}")
+        print("[x] PR check failed. Fix the inputs and rerun the checker.")
+        return 1
 
     errors = validate_pr(body, template_text, changed_files)
     if errors:
