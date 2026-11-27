@@ -7,6 +7,7 @@ from pathlib import Path
 
 CJK_RE = re.compile(r"[㐀-䶿一-鿿]")
 WORD_RE = re.compile(r"[A-Za-z0-9_]+")
+ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
 FENCE_START_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
 INLINE_CODE_RE = re.compile(r"(?P<ticks>`+)(?:(?!(?P=ticks))[^\n])*?(?P=ticks)")
 MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
@@ -51,8 +52,8 @@ def _check_claude_purity(root: Path) -> list[str]:
     lines = [
         line.strip() for line in claude.read_text(encoding="utf-8").splitlines() if line.strip()
     ]
-    non_headings = [line for line in lines if not line.startswith("#")]
-    headings = [line for line in lines if line.startswith("#")]
+    non_headings = [line for line in lines if not ATX_HEADING_RE.match(line)]
+    headings = [line for line in lines if ATX_HEADING_RE.match(line)]
     if non_headings != ["@AGENTS.md"] or len(headings) > 1:
         return [
             "CLAUDE.md must contain only '@AGENTS.md' (and at most one optional '# ...' heading)."
@@ -109,7 +110,7 @@ def _check_living_links(root: Path) -> list[str]:
     for doc in _living_docs(root):
         doc_rel = doc.relative_to(root).as_posix()
         for target in _active_links(doc.read_text(encoding="utf-8")):
-            if target.startswith(SKIP_SCHEMES):
+            if target.lower().startswith(SKIP_SCHEMES):
                 continue
 
             path_part = target.split("#", 1)[0].split("?", 1)[0]

@@ -55,14 +55,26 @@ def test_missing_required_root_documents_are_reported(tmp_path: Path) -> None:
     assert any("AGENTS.md is missing" in error for error in errors)
 
 
-def test_claude_md_accepts_pointer_with_optional_heading_or_comment(tmp_path: Path) -> None:
-    # Treating non-normative Markdown headings as prose would reject valid pointer files.
+@pytest.mark.parametrize("heading", ["#", "# Repo", "##\tRepo", "###### Repo"])
+def test_claude_md_accepts_pointer_with_optional_heading_or_comment(
+    tmp_path: Path, heading: str
+) -> None:
+    # Treating legal ATX headings as prose would reject valid pointer files.
     _init_minimal_valid_repo(tmp_path)
-    _write(tmp_path, "CLAUDE.md", "# Repo\n\n@AGENTS.md\n")
+    _write(tmp_path, "CLAUDE.md", f"{heading}\n\n@AGENTS.md\n")
     assert check_repo(tmp_path) == []
 
     _write(tmp_path, "CLAUDE.md", "# Simple comments\n@AGENTS.md\n")
     assert check_repo(tmp_path) == []
+
+
+@pytest.mark.parametrize("invalid_heading", ["#not-a-heading", "####### text"])
+def test_claude_md_rejects_non_atx_heading_syntax(tmp_path: Path, invalid_heading: str) -> None:
+    # Prefix-only heading checks would let normative prose masquerade as a comment.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "CLAUDE.md", f"{invalid_heading}\n@AGENTS.md\n")
+    errors = check_repo(tmp_path)
+    assert any("CLAUDE.md" in error for error in errors)
 
 
 def test_claude_md_rejects_duplicated_normative_content(tmp_path: Path) -> None:
@@ -99,6 +111,14 @@ def test_link_targets_strip_anchors_queries_and_exempt_external_schemes(tmp_path
         "External [web](https://example.com), [http](http://example.com), "
         "[mail](mailto:dev@example.com), and [anchor](#local).\n",
     )
+    assert check_repo(tmp_path) == []
+
+
+@pytest.mark.parametrize("target", ["HTTPS://example.com", "MailTo:dev@example.com"])
+def test_external_uri_schemes_are_case_insensitive(tmp_path: Path, target: str) -> None:
+    # Case-sensitive scheme matching would turn external URIs into missing local paths.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "README.md", f"[external]({target})\n")
     assert check_repo(tmp_path) == []
 
 
