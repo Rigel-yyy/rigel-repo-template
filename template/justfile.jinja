@@ -4,29 +4,38 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 default:
     just --list
 
-setup:
+setup: setup-web
 {% if use_python %}    uv sync --locked
-{% endif %}{% if use_web_ts %}    pnpm --dir web install
 {% endif %}{% if not use_python and not use_web_ts %}    @echo "[ok] no runtime toolchain enabled"
 {% else %}    @echo "[ok] setup complete; run 'uvx pre-commit install' to enable local hooks"
 {% endif %}
+[unix]
+setup-web:
+    @if [ -f web/package.json ]; then pnpm --dir web install; else echo "[ok] web stack not enabled"; fi
+
+[windows]
+setup-web:
+    @if (Test-Path -PathType Leaf web/package.json) { pnpm --dir web install; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } else { Write-Output '[ok] web stack not enabled' }
+
 {% if use_python %}
 check-python:
     uv run --locked ruff check src tests
     uv run --locked ruff format --check src tests
     uv run --locked ty check src
     uv run --locked pytest tests/unit -q
-{% endif %}{% if use_web_ts %}
+
+{% endif %}[unix]
 check-web:
-    pnpm --dir web run check
-    pnpm --dir web run test
-{% endif %}{% if use_docs_check %}
+    @if [ -f web/package.json ]; then pnpm --dir web run check && pnpm --dir web run test; else echo "[ok] web stack not enabled"; fi
+
+[windows]
+check-web:
+    @if (Test-Path -PathType Leaf web/package.json) { pnpm --dir web run check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm --dir web run test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } else { Write-Output '[ok] web stack not enabled' }
+{% if use_docs_check %}
 check-docs:
     python3 .github/scripts/docs_check.py
 {% endif %}
-check:{% if use_python %} check-python{% endif %}{% if use_web_ts %} check-web{% endif %}{% if use_docs_check %} check-docs{% endif %}
-{% if not use_python and not use_web_ts and not use_docs_check %}    @echo "[ok] no checks configured"
-{% endif %}
+check:{% if use_python %} check-python{% endif %} check-web{% if use_docs_check %} check-docs{% endif %}
 test: check
 {% if use_python %}    @bash -c 'uv run --locked pytest tests/integration tests/e2e -q; rc=$?; if [ "$rc" -eq 5 ]; then echo "[ok] no integration/e2e tests yet"; exit 0; fi; exit "$rc"'
 {% endif %}

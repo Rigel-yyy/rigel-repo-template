@@ -1,7 +1,6 @@
 # Local fast feedback; CI remains the authoritative gate.
 # Install: uvx pre-commit install
-{% if not use_python and not use_web_ts %}repos: []
-{% else %}repos:
+repos:
 {% if use_python %}  - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:
@@ -17,12 +16,11 @@
         language: system
         files: ^src/
         pass_filenames: false
-{% endif %}{% if use_web_ts %}  - repo: local
+{% endif %}  - repo: local
     hooks:
       - id: biome-check
         name: biome check (web/)
-        entry: pnpm --dir web run check
+        entry: just check-web
         language: system
         files: ^web/
         pass_filenames: false
-{% endif %}{% endif -%}

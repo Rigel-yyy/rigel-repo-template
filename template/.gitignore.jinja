@@ -14,8 +14,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
-{% endif %}{% if use_web_ts %}
+{% endif %}
 # Web (TypeScript / pnpm)
 web/node_modules/
-web/dist/
+{% if use_web_ts %}web/dist/
 {% endif -%}

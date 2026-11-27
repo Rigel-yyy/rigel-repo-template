@@ -85,7 +85,10 @@ def test_render_python_default_passes_real_toolchain(tmp_path: Path) -> None:
     )
     assert "uv sync --locked" in dry_setup.stdout + dry_setup.stderr
     subprocess.run(["just", "setup"], cwd=dst, check=True)
-    subprocess.run(["just", "check"], cwd=dst, check=True)
+    check = subprocess.run(["just", "check"], cwd=dst, check=True, capture_output=True, text=True)
+    check_output = check.stdout + check.stderr
+    assert check_output.count("[ok] web stack not enabled") == 1
+    assert "pnpm" not in check_output
     subprocess.run(["just", "test"], cwd=dst, check=True)
 
 
@@ -171,7 +174,8 @@ def test_render_fullstack_runs_locked_pnpm_toolchain_and_canonical_docs_check(
     # CI installs with --locked directly; this must pass before any non-locked sync.
     subprocess.run(["uv", "sync", "--locked"], cwd=dst, check=True)
     subprocess.run(["just", "setup"], cwd=dst, check=True)
-    subprocess.run(["just", "check"], cwd=dst, check=True)
+    check = subprocess.run(["just", "check"], cwd=dst, check=True, capture_output=True, text=True)
+    assert (check.stdout + check.stderr).count("> biome check . && tsc --noEmit") == 1
     subprocess.run(["just", "test"], cwd=dst, check=True)
 
 
@@ -235,7 +239,11 @@ def test_render_minimal_ci_has_no_needs_and_gate_passes(tmp_path: Path) -> None:
 
     assert not (dst / ".github/scripts").exists()
     assert not (dst / ".github/docs_check.py").exists()
-    assert _load_yaml(dst, ".pre-commit-config.yaml") == {"repos": []}
+    pre_commit = _load_yaml(dst, ".pre-commit-config.yaml")
+    hooks = [hook for repo in pre_commit["repos"] for hook in repo["hooks"]]
+    assert [hook["id"] for hook in hooks] == ["biome-check"]
+    assert hooks[0]["files"] == "^web/"
+    assert hooks[0]["pass_filenames"] is False
 
     setup = subprocess.run(
         ["just", "setup"],
@@ -264,17 +272,17 @@ def test_render_minimal_ci_has_no_needs_and_gate_passes(tmp_path: Path) -> None:
     assert gate.returncode == 0, gate.stderr
     assert "[ok]" in gate.stdout
 
-    dry_check = subprocess.run(
-        ["just", "--dry-run", "check"],
+    check = subprocess.run(
+        ["just", "check"],
         cwd=dst,
         check=True,
         capture_output=True,
         text=True,
     )
-    dry_output = dry_check.stdout + dry_check.stderr
-    assert "[ok] no checks configured" in dry_output
-    assert "uv " not in dry_output
-    assert "pnpm " not in dry_output
+    check_output = check.stdout + check.stderr
+    assert check_output.count("[ok] web stack not enabled") == 1
+    assert "uv " not in check_output
+    assert "pnpm" not in check_output
 
 
 def test_render_web_only_flags_emit_exact_enabled_jobs(tmp_path: Path) -> None:
@@ -312,18 +320,13 @@ def test_render_web_only_flags_emit_exact_enabled_jobs(tmp_path: Path) -> None:
     hook_ids = {hook["id"] for repo in pre_commit["repos"] for hook in repo["hooks"]}
     assert hook_ids == {"biome-check"}
 
-    dry_check = subprocess.run(
-        ["just", "--dry-run", "check"],
-        cwd=dst,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    dry_output = dry_check.stdout + dry_check.stderr
-    assert "pnpm --dir web run check" in dry_output
-    assert "pnpm --dir web run test" in dry_output
-    assert "python3 .github/scripts/docs_check.py" in dry_output
-    assert "uv " not in dry_output
+    subprocess.run(["just", "setup"], cwd=dst, check=True)
+    check = subprocess.run(["just", "check"], cwd=dst, check=True, capture_output=True, text=True)
+    check_output = check.stdout + check.stderr
+    assert check_output.count("> biome check . && tsc --noEmit") == 1
+    assert "vitest run" in check_output
+    assert "python3 .github/scripts/docs_check.py" in check_output
+    assert "uv " not in check_output
 
 
 def test_ci_aggregate_rejects_skipped_failed_and_cancelled_jobs(tmp_path: Path) -> None:
