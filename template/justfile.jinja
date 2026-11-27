@@ -5,7 +5,7 @@ default:
     just --list
 
 setup:
-{% if use_python %}    uv sync
+{% if use_python %}    uv sync --locked
 {% endif %}{% if use_web_ts %}    pnpm --dir web install
 {% endif %}{% if not use_python and not use_web_ts %}    @echo "[ok] no runtime toolchain enabled"
 {% else %}    @echo "[ok] setup complete; run 'uvx pre-commit install' to enable local hooks"

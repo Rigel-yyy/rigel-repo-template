@@ -144,6 +144,49 @@ def test_links_in_fenced_and_inline_code_are_ignored(tmp_path: Path) -> None:
     assert check_repo(tmp_path) == []
 
 
+def test_indented_fences_inside_list_items_are_ignored(tmp_path: Path) -> None:
+    # CommonMark allows fences nested in list items; scanning their contents reports fake links.
+    _init_minimal_valid_repo(tmp_path)
+    _write(
+        tmp_path,
+        "README.md",
+        "- example:\n\n  ```markdown\n  [fake](missing.md)\n  ```\n\n"
+        "- tilde:\n\n  ~~~~\n  [also fake](missing2.md)\n  ~~~~\n",
+    )
+    assert check_repo(tmp_path) == []
+
+
+def test_percent_encoded_and_angle_bracket_local_links_resolve(tmp_path: Path) -> None:
+    # Percent-encoded or angle-bracket targets are valid Markdown links, not missing files.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "docs/a b.md", "# A\n")
+    _write(
+        tmp_path,
+        "README.md",
+        "See [encoded](docs/a%20b.md) and [angle](<docs/a b.md>).\n",
+    )
+    assert check_repo(tmp_path) == []
+
+
+def test_reference_definitions_are_links_for_t1(tmp_path: Path) -> None:
+    # Reference-style definitions are link declarations; ignoring them hides dead-record links.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "docs/records/old.md", "# Old\n")
+    _write(tmp_path, "docs/guide.md", "[old]: records/old.md\n\nUse [old][old].\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert "T1" in errors[0] and "docs/records/old.md" in errors[0]
+
+
+def test_angle_bracket_targets_cannot_escape_repository_root(tmp_path: Path) -> None:
+    # Decoding must happen before containment, and containment must precede existence checks.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "README.md", "[absolute](</etc/passwd>)\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert "escapes repository root" in errors[0]
+
+
 def test_all_living_doc_locations_are_scanned(tmp_path: Path) -> None:
     # Omitting any living-doc source would leave broken links in that location unchecked.
     _init_minimal_valid_repo(tmp_path)

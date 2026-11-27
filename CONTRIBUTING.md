@@ -1,6 +1,6 @@
 # Contributing
 
-Normative collaboration contract for humans and coding agents working in this repository. Procedural walkthroughs live in user-level workflow skills (`open-issue`, `pr-workflow`, `repo-adopt`); this file owns the norms they enforce.
+Normative collaboration contract for humans and coding agents working in this repository. The checked-in templates and standards are self-contained; user-level workflow skills such as `open-issue`, `pr-workflow`, and `repo-adopt` may assist with procedures when available, but nothing here requires them. This file owns the norms.
 
 ## Wording contract
 

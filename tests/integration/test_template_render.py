@@ -1,10 +1,12 @@
 import json
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
 
 import copier
+import pytest
 import yaml
 
 from checks.docs_check import check_repo
@@ -74,6 +76,14 @@ def test_render_python_default_passes_real_toolchain(tmp_path: Path) -> None:
     assert ci["jobs"]["ci"]["needs"] == ["python"]
 
     # Exercise real rendered justfile setup -> check -> test (including empty integration dir rc=5).
+    dry_setup = subprocess.run(
+        ["just", "--dry-run", "setup"],
+        cwd=dst,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "uv sync --locked" in dry_setup.stdout + dry_setup.stderr
     subprocess.run(["just", "setup"], cwd=dst, check=True)
     subprocess.run(["just", "check"], cwd=dst, check=True)
     subprocess.run(["just", "test"], cwd=dst, check=True)
@@ -405,3 +415,100 @@ def test_rendered_just_test_fails_on_real_integration_failure(tmp_path: Path) ->
     )
     assert result.returncode != 0
     assert "test_boom" in result.stdout + result.stderr
+
+
+def test_rendered_just_test_preserves_collection_error_exit(tmp_path: Path) -> None:
+    # Only rc 5 (no tests collected) is blessable; a collection error (rc 2) must stay fatal.
+    # A module-level exception leaves ruff/ty clean and fails during pytest collection.
+    dst = tmp_path / "collection-error-app"
+    _render(dst, PYTHON_DEFAULT)
+    subprocess.run(["just", "setup"], cwd=dst, check=True)
+    (dst / "tests/integration/test_broken.py").write_text(
+        'raise RuntimeError("collection boom")\n',
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        ["just", "test"],
+        cwd=dst,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    combined = result.stdout + result.stderr
+    assert "test_broken.py" in combined
+    assert "collection boom" in combined
+
+
+def test_render_escapes_arbitrary_description_in_toml_python_and_markdown(
+    tmp_path: Path,
+) -> None:
+    dst = tmp_path / "quoted-app"
+    project_name = 'Quoted "Pipe" | App'
+    description = 'Quotes " backslash \\ triple """ pipe | unicode 中文'
+    _render(
+        dst,
+        {
+            "project_name": project_name,
+            "project_slug": "quoted-app",
+            "description": description,
+        },
+    )
+
+    pyproject = tomllib.loads((dst / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["description"] == description
+
+    init_path = dst / "src/quoted_app/__init__.py"
+    init_source = init_path.read_text(encoding="utf-8")
+    compile(init_source, str(init_path), "exec")
+    assert '__version__ = "0.1.0"' in init_source
+
+    subprocess.run(["just", "setup"], cwd=dst, check=True)
+    subprocess.run(["just", "check"], cwd=dst, check=True)
+
+    context = (dst / "CONTEXT.md").read_text(encoding="utf-8")
+    row = next(line for line in context.splitlines() if line.startswith('| Quoted "Pipe"'))
+    cells = re.split(r"(?<!\\)\|", row)
+    assert len(cells) == 4
+    assert cells[1].strip() == 'Quoted "Pipe" \\| App'
+    assert cells[2].strip() == 'Quotes " backslash \\ triple """ pipe \\| unicode 中文'
+
+
+def test_github_owner_routes_pr_check_caller_only(tmp_path: Path) -> None:
+    # The owner question must control the caller prefix while the checker source stays trusted.
+    dst = tmp_path / "owned-app"
+    _render(dst, {**PYTHON_DEFAULT, "github_owner": "example-org"})
+
+    pr_check = _load_yaml(dst, ".github/workflows/pr-check.yml")
+    job = pr_check["jobs"]["call-pr-check"]
+    assert job["uses"] == (
+        "example-org/rigel-repo-template/.github/workflows/reusable-pr-check.yml@v1"
+    )
+    assert "run" not in job
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("project_slug", "Bad Slug!"),
+        ("project_name", ""),
+        ("package_name", "bad-name"),
+        ("python_version", "3"),
+        ("python_version", "3.x.y"),
+        ("python_version", "3.11"),
+        ("python_version", "3.12.4"),
+        ("description", "line one\nline two"),
+        ("description", "carriage\rreturn"),
+        ("github_owner", "bad owner"),
+    ],
+)
+def test_invalid_answers_fail_copier_validation(tmp_path: Path, field: str, value: str) -> None:
+    data = {
+        "project_name": "Invalid App",
+        "project_slug": "invalid-app",
+        "description": "Validation probe",
+        field: value,
+    }
+    with pytest.raises(ValueError, match=f"question '{field}'"):
+        _render(tmp_path / "invalid", data)

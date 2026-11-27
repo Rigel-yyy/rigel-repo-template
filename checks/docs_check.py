@@ -4,13 +4,18 @@ import argparse
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 CJK_RE = re.compile(r"[㐀-䶿一-鿿]")
 WORD_RE = re.compile(r"[A-Za-z0-9_]+")
 ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
-FENCE_START_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})")
+FENCE_START_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 INLINE_CODE_RE = re.compile(r"(?P<ticks>`+)(?:(?!(?P=ticks))[^\n])*?(?P=ticks)")
-MD_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+MD_LINK_RE = re.compile(
+    r"(?<!!)\[[^\]]+\]\(\s*(?:<([^>\n]*)>|([^)\s]+))"
+    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)]*\)))?\s*\)"
+)
+REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^>\n]*)>|(\S+))", re.MULTILINE)
 
 DEAD_PREFIXES = ("docs/records/", "docs/superpowers/")
 SKIP_SCHEMES = ("http://", "https://", "mailto:")
@@ -81,9 +86,7 @@ def _strip_fenced_code(text: str) -> str:
     for line in text.splitlines(keepends=True):
         if active_fence is not None:
             marker, opening_length = active_fence
-            close_re = re.compile(
-                rf"^[ ]{{0,3}}{re.escape(marker)}{{{opening_length},}}[ \t]*\r?\n?$"
-            )
+            close_re = re.compile(rf"^[ \t]*{re.escape(marker)}{{{opening_length},}}[ \t]*\r?\n?$")
             if close_re.match(line):
                 active_fence = None
             stripped.append("\n" if line.endswith(("\r", "\n")) else "")
@@ -101,7 +104,9 @@ def _strip_fenced_code(text: str) -> str:
 
 def _active_links(text: str) -> list[str]:
     without_code = INLINE_CODE_RE.sub("", _strip_fenced_code(text))
-    return MD_LINK_RE.findall(without_code)
+    targets = [angle or bare for angle, bare in MD_LINK_RE.findall(without_code)]
+    targets.extend(angle or bare for angle, bare in REF_DEF_RE.findall(without_code))
+    return targets
 
 
 def _check_living_links(root: Path) -> list[str]:
@@ -113,7 +118,7 @@ def _check_living_links(root: Path) -> list[str]:
             if target.lower().startswith(SKIP_SCHEMES):
                 continue
 
-            path_part = target.split("#", 1)[0].split("?", 1)[0]
+            path_part = unquote(target.split("#", 1)[0].split("?", 1)[0])
             if not path_part:
                 continue
 
