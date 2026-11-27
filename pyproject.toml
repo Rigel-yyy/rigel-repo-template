@@ -1,0 +1,49 @@
+[project]
+name = "rigel-repo-template"
+version = "0.1.0"
+description = "Agent-native personal repository template (Copier) and reusable GitHub Actions workflows."
+requires-python = ">=3.12"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+  "copier>=9.8.0",
+  "pytest>=8.3.0",
+  "pyyaml>=6.0.2",
+  "ruff>=0.11.0",
+  "ty>=0.0.1a1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["template"]
+
+[tool.ruff.lint]
+select = [
+  "E", "F", "W", "I", "N", "UP", "B", "SIM", "C4", "PTH", "RUF",
+  "RET", "PERF", "TC", "ARG", "PLC0415", "T201",
+  "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",
+]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 20
+
+[tool.ruff.lint.pylint]
+max-returns = 8
+max-branches = 25
+max-statements = 80
+max-args = 8
+max-positional-args = 6
+
+# CONTRACT(checker-stdout-protocol): checks/ CLIs emit human/CI diagnostics to
+# stdout and signal pass/fail via exit code; print() is part of their contract.
+[tool.ruff.lint.per-file-ignores]
+"checks/*.py" = ["T201"]
+"tests/**" = ["ARG", "T201", "PLC0415"]

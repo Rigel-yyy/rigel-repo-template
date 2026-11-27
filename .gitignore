@@ -1,0 +1,15 @@
+# Agent scratchpad (zero authority)
+.ai/
+.orca/
+.superpowers/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# OS / editors
+.DS_Store
+Thumbs.db
