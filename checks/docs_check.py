@@ -3,13 +3,14 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
 CJK_RE = re.compile(r"[㐀-䶿一-鿿]")
 WORD_RE = re.compile(r"[A-Za-z0-9_]+")
 ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
-FENCE_START_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
+FENCE_START_RE = re.compile(r"^[ \t]*(`{3,}(?=[^`]*$)|~{3,})")
 INLINE_CODE_RE = re.compile(r"(?P<ticks>`+)(?:(?!(?P=ticks))[^\n])*?(?P=ticks)")
 MD_LINK_RE = re.compile(
     r"(?<!!)\[[^\]]+\]\(\s*(?:<([^>\n]*)>|([^)\s]+))"
@@ -114,6 +115,12 @@ def _active_links(text: str) -> tuple[list[str], int | None]:
     return targets, unclosed_line
 
 
+def _printable(text: str) -> str:
+    return "".join(
+        f"\\x{ord(char):02x}" if unicodedata.category(char) == "Cc" else char for char in text
+    )
+
+
 def _check_living_links(root: Path) -> list[str]:
     errors: list[str] = []
     resolved_root = root.resolve()
@@ -133,15 +140,16 @@ def _check_living_links(root: Path) -> list[str]:
             if not path_part:
                 continue
 
+            shown = _printable(target)
             try:
                 resolved = (doc.parent / path_part).resolve()
             except (OSError, ValueError):
-                errors.append(f"{doc_rel}: invalid link target '{target}'.")
+                errors.append(f"{doc_rel}: invalid link target '{shown}'.")
                 continue
             try:
                 target_rel = resolved.relative_to(resolved_root).as_posix()
             except ValueError:
-                errors.append(f"{doc_rel}: link escapes repository root '{target}'.")
+                errors.append(f"{doc_rel}: link escapes repository root '{shown}'.")
                 continue
 
             if _is_dead_rel(target_rel):
@@ -150,8 +158,13 @@ def _check_living_links(root: Path) -> list[str]:
                     f"'{target_rel}' (cite by plain-text name/date instead)."
                 )
                 continue
-            if not resolved.exists():
-                errors.append(f"{doc_rel}: broken link target '{target}'.")
+            try:
+                exists = resolved.exists()
+            except (OSError, ValueError):
+                errors.append(f"{doc_rel}: invalid link target '{shown}'.")
+                continue
+            if not exists:
+                errors.append(f"{doc_rel}: broken link target '{shown}'.")
     return errors
 
 

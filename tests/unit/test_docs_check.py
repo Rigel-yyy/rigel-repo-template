@@ -288,9 +288,67 @@ def test_main_reports_stdout_and_exit_status_and_honors_max_units(
 
 def test_docs_check_sync() -> None:
     repo = Path(__file__).resolve().parents[2]
-    canonical = (repo / "checks/docs_check.py").read_bytes()
+    canonical_path = repo / "checks/docs_check.py"
+    assert canonical_path.is_file() and not canonical_path.is_symlink()
+    canonical = canonical_path.read_bytes()
     template_copy = (
         repo / "template/.github/{% if use_docs_check %}scripts{% endif %}/docs_check.py"
     )
     assert template_copy.is_file() and not template_copy.is_symlink()
     assert template_copy.read_bytes() == canonical
+
+
+def test_triple_backtick_inline_span_is_not_an_unclosed_fence(tmp_path: Path) -> None:
+    # An info string cannot contain backticks, so a line opening with an inline span is not a fence.
+    _init_minimal_valid_repo(tmp_path)
+    _write(
+        tmp_path,
+        "README.md",
+        "```uv run``` installs deps, then see [missing](missing.md).\n",
+    )
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert "unclosed" not in errors[0]
+    assert "broken link target 'missing.md'" in errors[0]
+
+
+def test_unclosed_backtick_fence_with_info_string_is_still_reported(tmp_path: Path) -> None:
+    # Narrowing fence recognition must keep real, unterminated fences loud.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "README.md", "```markdown\n[fake](missing.md)\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert "unclosed code fence" in errors[0]
+
+
+def test_overlong_link_target_reports_diagnostic_not_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Existence probes can raise OSError(ENAMETOOLONG); that must become a link diagnostic.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "README.md", f"[long]({'a' * 300}.md)\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert errors[0].startswith("README.md: ")
+    assert "invalid link target" in errors[0]
+
+    assert main(["--root", str(tmp_path), "--max-units", "1000"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out.startswith("[x] ")
+    assert captured.err == ""
+
+
+def test_raw_control_characters_in_link_targets_are_escaped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Printing a raw NUL or BEL makes the diagnostic invisible or corrupts the terminal.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "README.md", "[nul](a\x00b.md) and [bell](c\x07d.md)\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 2
+    assert all("\x00" not in error and "\x07" not in error for error in errors)
+    assert "a\\x00b.md" in errors[0]
+    assert "c\\x07d.md" in errors[1]
+
+    assert main(["--root", str(tmp_path), "--max-units", "1000"]) == 1
+    assert "\x00" not in capsys.readouterr().out
