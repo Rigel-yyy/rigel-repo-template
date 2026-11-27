@@ -1,3 +1,4 @@
+import json
 import re
 import shlex
 import subprocess
@@ -124,20 +125,60 @@ def test_hot_plugged_just_setup_check_test_run_real_web_stack(tmp_path: Path) ->
     assert "uv run --locked ruff check src tests" in check_log
     assert check_log.count(PNPM_CHECK_ECHO) == 1
     assert "vitest run" in check_log
-    assert "1 passed" in check_log
+    assert re.search(r"\b1 passed in [\d.]+s", check_log), "pytest must actually run"
+    assert "Done in" not in check_log, "just check must not reinstall web dependencies"
 
     test_log = _run(["just", "test"], project)
     assert test_log.count(PNPM_CHECK_ECHO) == 1, "web check must run exactly once per just test"
     assert "[ok] no integration/e2e tests yet" in test_log
 
 
-def test_hot_plugged_precommit_biome_hook_runs_just_check_web(tmp_path: Path) -> None:
+def test_setup_web_uses_frozen_lockfile(tmp_path: Path) -> None:
+    project, _ = _hot_plug(tmp_path)
+    _run(["just", "setup"], project)
+    package_path = project / "web/package.json"
+    package = json.loads(package_path.read_text(encoding="utf-8"))
+    package["devDependencies"]["left-pad"] = "^1.3.0"
+    package_path.write_text(json.dumps(package, indent=2) + "\n", encoding="utf-8")
+
+    result = subprocess.run(
+        ["just", "setup-web"],
+        cwd=project,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0, "a stale lockfile must not be silently rewritten"
+    combined = result.stdout + result.stderr
+    assert "frozen-lockfile" in combined or "not up to date" in combined
+
+
+def test_web_failure_fails_just_check(tmp_path: Path) -> None:
+    project, _ = _hot_plug(tmp_path)
+    _run(["just", "setup"], project)
+    (project / "web/src/index.ts").write_text(
+        "export function greet(name: string): string {\n  return `bye, ${name}`;\n}\n",
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        ["just", "check"],
+        cwd=project,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0, "a failing vitest suite must fail just check"
+    assert "Tests  1 failed" in result.stdout + result.stderr
+
+
+def test_hot_plugged_precommit_web_hook_installs_then_checks(tmp_path: Path) -> None:
     project, _ = _hot_plug(tmp_path)
     config = yaml.safe_load((project / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     hooks = [hook for repo in config["repos"] for hook in repo["hooks"]]
-    biome_hooks = [hook for hook in hooks if hook["id"] == "biome-check"]
-    assert len(biome_hooks) == 1, "exactly one biome hook must be seeded"
-    hook = biome_hooks[0]
+    web_hooks = [hook for hook in hooks if hook["id"] == "web-check"]
+    assert len(web_hooks) == 1, "exactly one web hook must be seeded"
+    hook = web_hooks[0]
+    assert hook["name"] == "web check (biome, tsc, vitest)"
+    assert hook["entry"] == "just setup-web check-web"
     assert hook["pass_filenames"] is False
     assert hook["language"] == "system"
 
@@ -147,10 +188,14 @@ def test_hot_plugged_precommit_biome_hook_runs_just_check_web(tmp_path: Path) ->
     assert not files.search("AGENTS.md")
     assert not files.search("src/demo_app/__init__.py")
 
-    _run(["just", "setup"], project)
+    lockfile = (project / "web/pnpm-lock.yaml").read_bytes()
+    assert not (project / "web/node_modules").exists(), "fixture must start uninstalled"
     hook_log = _run(shlex.split(hook["entry"]), project)
+    assert (project / "web/node_modules/.bin").is_dir()
+    assert hook_log.count("Done in") == 1, "setup-web must run exactly once in the hook entry"
     assert hook_log.count(PNPM_CHECK_ECHO) == 1
     assert "vitest run" in hook_log
+    assert (project / "web/pnpm-lock.yaml").read_bytes() == lockfile
 
 
 def test_hot_plugged_gitignore_ignores_web_node_modules(tmp_path: Path) -> None:

@@ -91,7 +91,7 @@ def test_brownfield_adoption_preserves_every_seed_byte(tmp_path: Path) -> None:
     for rel, expected in LEGACY_SEEDS.items():
         assert (repo / rel).read_bytes() == expected, f"clobbered seed {rel}"
     assert set(_git(repo, "ls-files").splitlines()) == set(LEGACY_SEEDS)
-    assert _git(repo, "diff", "--name-only").strip() == ""
+    assert _git(repo, "status", "--porcelain", "--untracked-files=no").strip() == ""
     assert _git(repo, "rev-parse", "HEAD").strip() == baseline
     assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == ADOPTION_BRANCH
 

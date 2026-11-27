@@ -75,6 +75,19 @@ def test_render_python_default_passes_real_toolchain(tmp_path: Path) -> None:
     assert "web" not in ci["jobs"]
     assert ci["jobs"]["ci"]["needs"] == ["python"]
 
+    justfile = (dst / "justfile").read_text(encoding="utf-8")
+    assert justfile.count("--frozen-lockfile") == 2, "both setup-web variants must freeze"
+    assert justfile.count("Get-Command pnpm -ErrorAction SilentlyContinue") == 2
+    test_recipe = subprocess.run(
+        ["just", "--show", "test"],
+        cwd=dst,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert "uv run --locked --no-sync python -c" in test_recipe
+    assert "bash" not in test_recipe, "just test must not require Bash on Windows"
+
     # Exercise real rendered justfile setup -> check -> test (including empty integration dir rc=5).
     dry_setup = subprocess.run(
         ["just", "--dry-run", "setup"],
@@ -241,9 +254,10 @@ def test_render_minimal_ci_has_no_needs_and_gate_passes(tmp_path: Path) -> None:
     assert not (dst / ".github/docs_check.py").exists()
     pre_commit = _load_yaml(dst, ".pre-commit-config.yaml")
     hooks = [hook for repo in pre_commit["repos"] for hook in repo["hooks"]]
-    assert [hook["id"] for hook in hooks] == ["biome-check"]
+    assert [hook["id"] for hook in hooks] == ["web-check"]
     assert hooks[0]["files"] == "^web/"
     assert hooks[0]["pass_filenames"] is False
+    assert hooks[0]["entry"] == "just setup-web check-web"
 
     setup = subprocess.run(
         ["just", "setup"],
@@ -318,7 +332,7 @@ def test_render_web_only_flags_emit_exact_enabled_jobs(tmp_path: Path) -> None:
 
     pre_commit = _load_yaml(dst, ".pre-commit-config.yaml")
     hook_ids = {hook["id"] for repo in pre_commit["repos"] for hook in repo["hooks"]}
-    assert hook_ids == {"biome-check"}
+    assert hook_ids == {"web-check"}
 
     subprocess.run(["just", "setup"], cwd=dst, check=True)
     check = subprocess.run(["just", "check"], cwd=dst, check=True, capture_output=True, text=True)
