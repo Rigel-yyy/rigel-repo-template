@@ -1,5 +1,7 @@
 # Local fast feedback; CI remains the authoritative gate.
 # Install: uvx pre-commit install
+# Each hook is self-sufficient: setup-web installs from the frozen pnpm lockfile
+# (idempotent, exactly once per hook run), then check-web runs biome, tsc, and vitest.
 repos:
 {% if use_python %}  - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
@@ -18,9 +20,9 @@ repos:
         pass_filenames: false
 {% endif %}  - repo: local
     hooks:
-      - id: biome-check
-        name: biome check (web/)
-        entry: just check-web
+      - id: web-check
+        name: web check (biome, tsc, vitest)
+        entry: just setup-web check-web
         language: system
         files: ^web/
         pass_filenames: false

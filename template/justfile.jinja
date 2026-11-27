@@ -7,15 +7,15 @@ default:
 setup: setup-web
 {% if use_python %}    uv sync --locked
 {% endif %}{% if not use_python and not use_web_ts %}    @echo "[ok] no runtime toolchain enabled"
-{% else %}    @echo "[ok] setup complete; run 'uvx pre-commit install' to enable local hooks"
+{% else %}    @echo "[ok] setup complete from lockfiles; run 'uvx pre-commit install' to enable local hooks"
 {% endif %}
 [unix]
 setup-web:
-    @if [ -f web/package.json ]; then pnpm --dir web install; else echo "[ok] web stack not enabled"; fi
+    @if [ -f web/package.json ]; then pnpm --dir web install --frozen-lockfile; else echo "[ok] web stack not enabled"; fi
 
 [windows]
 setup-web:
-    @if (Test-Path -PathType Leaf web/package.json) { pnpm --dir web install; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } else { Write-Output '[ok] web stack not enabled' }
+    @if (Test-Path -PathType Leaf web/package.json) { if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) { Write-Error 'pnpm not found'; exit 127 }; pnpm --dir web install --frozen-lockfile; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } else { Write-Output '[ok] web stack not enabled' }
 
 {% if use_python %}
 check-python:
@@ -30,14 +30,14 @@ check-web:
 
 [windows]
 check-web:
-    @if (Test-Path -PathType Leaf web/package.json) { pnpm --dir web run check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm --dir web run test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } else { Write-Output '[ok] web stack not enabled' }
+    @if (Test-Path -PathType Leaf web/package.json) { if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) { Write-Error 'pnpm not found'; exit 127 }; pnpm --dir web run check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm --dir web run test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } else { Write-Output '[ok] web stack not enabled' }
 {% if use_docs_check %}
 check-docs:
     python3 .github/scripts/docs_check.py
 {% endif %}
 check:{% if use_python %} check-python{% endif %} check-web{% if use_docs_check %} check-docs{% endif %}
 test: check
-{% if use_python %}    @bash -c 'uv run --locked pytest tests/integration tests/e2e -q; rc=$?; if [ "$rc" -eq 5 ]; then echo "[ok] no integration/e2e tests yet"; exit 0; fi; exit "$rc"'
+{% if use_python %}    @uv run --locked --no-sync python -c "import subprocess, sys; rc = subprocess.call([sys.executable, '-m', 'pytest', 'tests/integration', 'tests/e2e', '-q']); print('[ok] no integration/e2e tests yet') if rc == 5 else None; sys.exit(0 if rc == 5 else rc)"
 {% endif %}
 sync-labels:
 {% if use_python %}    uv run --locked python -c 'import json, subprocess; [subprocess.run(["gh", "label", "create", l["name"], "--description", l["description"], "--color", l["color"], "--force"], check=True) for l in json.load(open(".github/labels.json", encoding="utf-8"))]'

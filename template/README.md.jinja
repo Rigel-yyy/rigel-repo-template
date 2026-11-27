@@ -10,6 +10,8 @@ just check
 just test
 ```
 
+`just setup` installs from lockfiles (`uv --locked`, `pnpm --frozen-lockfile`), and the `web` pre-commit hook is self-sufficient: it runs `just setup-web check-web` so a fresh clone needs no manual setup before committing web changes.
+
 ## Documentation
 
 - Agent entry router: [AGENTS.md](AGENTS.md)
