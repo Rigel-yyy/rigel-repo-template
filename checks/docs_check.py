@@ -155,7 +155,7 @@ def _check_living_links(root: Path) -> list[str]:
             if _is_dead_rel(target_rel):
                 errors.append(
                     f"{doc_rel}: T1 violation: living doc must not link to dead record "
-                    f"'{target_rel}' (cite by plain-text name/date instead)."
+                    f"'{_printable(target_rel)}' (cite by plain-text name/date instead)."
                 )
                 continue
             try:

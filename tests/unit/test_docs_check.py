@@ -1,8 +1,13 @@
+import unicodedata
 from pathlib import Path
 
 import pytest
 
 from checks.docs_check import check_repo, main, weighted_length
+
+
+def _has_control_character(text: str) -> bool:
+    return any(unicodedata.category(char) == "Cc" for char in text)
 
 
 def _write(root: Path, relative: str, content: str) -> None:
@@ -352,3 +357,24 @@ def test_raw_control_characters_in_link_targets_are_escaped(
 
     assert main(["--root", str(tmp_path), "--max-units", "1000"]) == 1
     assert "\x00" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("link_target", ["docs/records/x%07.md", "docs/records/x\x07.md"])
+def test_t1_dead_record_report_escapes_control_characters(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], link_target: str
+) -> None:
+    # Percent-decoded or raw BEL in a dead-record path must render as a visible escape.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "README.md", f"[record]({link_target})\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert "T1" in errors[0]
+    assert "docs/records/x\\x07.md" in errors[0]
+    assert not _has_control_character(errors[0])
+
+    assert main(["--root", str(tmp_path), "--max-units", "1000"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out.startswith("[x] README.md: T1 violation")
+    assert "docs/records/x\\x07.md" in captured.out
+    assert not _has_control_character(captured.out.rstrip("\n"))
+    assert captured.err == ""
