@@ -414,6 +414,44 @@ def test_second_copy_preserves_seed_files_and_refreshes_managed_files(tmp_path: 
     assert "name: CI" in (dst / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
 
+def test_web_biome_config_is_current_and_checks_without_infos(tmp_path: Path) -> None:
+    dst = tmp_path / "biome-app"
+    _render(
+        dst,
+        {
+            **PYTHON_DEFAULT,
+            "project_name": "Biome App",
+            "project_slug": "biome-app",
+            "use_web_ts": True,
+        },
+    )
+    biome = json.loads((dst / "web/biome.json").read_text(encoding="utf-8"))
+    assert biome["$schema"] == "https://biomejs.dev/schemas/2.6.9/schema.json"
+    assert biome["linter"]["rules"]["preset"] == "recommended"
+    assert "recommended" not in biome["linter"]["rules"]
+    complexity = biome["linter"]["rules"]["complexity"]["noExcessiveCognitiveComplexity"]
+    assert complexity["options"]["maxAllowedComplexity"] == 20
+
+    pkg = json.loads((dst / "web/package.json").read_text(encoding="utf-8"))
+    assert pkg["devDependencies"]["@biomejs/biome"] == "^2.6.9"
+    lock = yaml.safe_load((dst / "web/pnpm-lock.yaml").read_text(encoding="utf-8"))
+    assert lock["importers"]["."]["devDependencies"]["@biomejs/biome"]["specifier"] == "^2.6.9"
+
+    subprocess.run(["just", "setup-web"], cwd=dst, check=True, capture_output=True, text=True)
+    result = subprocess.run(
+        ["pnpm", "--dir", "web", "exec", "biome", "check", "."],
+        cwd=dst,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "schema version does not match" not in output
+    assert "DEPRECATED" not in output
+    assert "infos" not in output
+
+
 def test_rendered_just_test_fails_on_real_integration_failure(tmp_path: Path) -> None:
     dst = tmp_path / "failing-app"
     _render(dst, PYTHON_DEFAULT)

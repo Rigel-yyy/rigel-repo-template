@@ -238,3 +238,87 @@ def test_baseline_python_repo_already_ignores_web_node_modules(tmp_path: Path) -
         check=False,
     )
     assert ignored.returncode == 0
+
+
+def _python_less_hot_plug(tmp_path: Path) -> tuple[Path, bytes]:
+    source = _tagged_source(tmp_path)
+    project = tmp_path / "notes-app"
+    copier.run_copy(
+        str(source),
+        project,
+        data={
+            "project_name": "Notes App",
+            "project_slug": "notes-app",
+            "description": "Python-less seed",
+            "use_python": False,
+            "use_web_ts": False,
+            "use_docs_check": False,
+        },
+        defaults=True,
+        overwrite=True,
+        vcs_ref=TEMPLATE_TAG,
+    )
+    _git(project, "init", "-b", "main")
+    _git(project, "config", "user.email", "test@example.com")
+    _git(project, "config", "user.name", "Test User")
+    _git(project, "add", "-A")
+    _git(project, "commit", "-m", "chore: python-less seed")
+    gitignore_before = (project / ".gitignore").read_bytes()
+    copier.run_update(
+        project,
+        data={"use_web_ts": True},
+        defaults=True,
+        overwrite=True,
+        vcs_ref=TEMPLATE_TAG,
+    )
+    return project, gitignore_before
+
+
+def test_python_less_hot_plug_ignores_web_dist_without_seed_change(tmp_path: Path) -> None:
+    project, gitignore_before = _python_less_hot_plug(tmp_path)
+    assert (project / ".gitignore").read_bytes() == gitignore_before
+    dist_file = project / "web/dist/index.js"
+    dist_file.parent.mkdir(parents=True)
+    dist_file.write_text("export {};\n", encoding="utf-8")
+
+    ignored = subprocess.run(
+        ["git", "-c", "core.excludesFile=/dev/null", "check-ignore", "-q", "web/dist/"],
+        cwd=project,
+        check=False,
+    )
+    assert ignored.returncode == 0
+    untracked = _git(
+        project,
+        "-c",
+        "core.excludesFile=/dev/null",
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+    )
+    assert "web/dist" not in untracked
+
+
+def test_python_less_seed_ignores_web_dist_before_hot_plug(tmp_path: Path) -> None:
+    project = tmp_path / "notes-seed"
+    copier.run_copy(
+        str(_tagged_source(tmp_path)),
+        project,
+        data={
+            "project_name": "Notes Seed",
+            "project_slug": "notes-seed",
+            "description": "Python-less seed",
+            "use_python": False,
+            "use_web_ts": False,
+            "use_docs_check": False,
+        },
+        defaults=True,
+        overwrite=True,
+        vcs_ref=TEMPLATE_TAG,
+    )
+    _git(project, "init", "-b", "main")
+    ignored = subprocess.run(
+        ["git", "-c", "core.excludesFile=/dev/null", "check-ignore", "-q", "web/dist/"],
+        cwd=project,
+        check=False,
+    )
+    assert ignored.returncode == 0
