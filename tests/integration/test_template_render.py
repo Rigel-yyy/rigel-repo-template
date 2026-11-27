@@ -452,6 +452,54 @@ def test_web_biome_config_is_current_and_checks_without_infos(tmp_path: Path) ->
     assert "infos" not in output
 
 
+def test_readme_states_only_the_profile_dependencies(tmp_path: Path) -> None:
+    python_dst = tmp_path / "python-readme"
+    _render(python_dst, PYTHON_DEFAULT)
+    web_dst = tmp_path / "web-readme"
+    _render(
+        web_dst,
+        {
+            "project_name": "Web Readme",
+            "project_slug": "web-readme",
+            "description": "Web only",
+            "use_python": False,
+            "use_web_ts": True,
+        },
+    )
+    minimal_dst = tmp_path / "minimal-readme"
+    _render(
+        minimal_dst,
+        {
+            "project_name": "Minimal Readme",
+            "project_slug": "minimal-readme",
+            "description": "Minimal",
+            "use_python": False,
+            "use_web_ts": False,
+            "use_docs_check": False,
+        },
+    )
+    uv_word = re.compile(r"\buv\b")
+    python_text = (python_dst / "README.md").read_text(encoding="utf-8")
+    web_text = (web_dst / "README.md").read_text(encoding="utf-8")
+    minimal_text = (minimal_dst / "README.md").read_text(encoding="utf-8")
+
+    assert uv_word.search(python_text) and "uv sync --locked" in python_text
+    assert "pnpm" not in python_text and "web-check" not in python_text
+
+    assert not uv_word.search(web_text) and "uvx" not in web_text
+    assert "pnpm --dir web install --frozen-lockfile" in web_text
+    assert "Node 20" in web_text and "pnpm 10" in web_text
+    assert "web-check" in web_text
+
+    assert not uv_word.search(minimal_text) and "uvx" not in minimal_text
+    assert "pnpm" not in minimal_text and "Node" not in minimal_text
+    assert "web-check" not in minimal_text
+    assert "no runtime toolchain" in minimal_text
+
+    for text in (python_text, web_text, minimal_text):
+        assert "just setup" in text and "just check" in text and "just test" in text
+
+
 def test_rendered_just_test_fails_on_real_integration_failure(tmp_path: Path) -> None:
     dst = tmp_path / "failing-app"
     _render(dst, PYTHON_DEFAULT)

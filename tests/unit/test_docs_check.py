@@ -1,3 +1,4 @@
+import sys
 import unicodedata
 from pathlib import Path
 
@@ -378,3 +379,47 @@ def test_t1_dead_record_report_escapes_control_characters(
     assert "docs/records/x\\x07.md" in captured.out
     assert not _has_control_character(captured.out.rstrip("\n"))
     assert captured.err == ""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="control bytes are not valid in Windows names")
+def test_living_doc_path_control_characters_are_escaped(tmp_path: Path) -> None:
+    # A control byte in a tracked documentation filename must not reach the terminal raw.
+    _init_minimal_valid_repo(tmp_path)
+    _write(tmp_path, "docs/a\x07b.md", "[missing](missing.md)\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert errors[0].startswith("docs/a\\x07b.md: ")
+    assert not _has_control_character(errors[0])
+
+
+def test_invalid_utf8_living_doc_is_a_diagnostic_not_a_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A decoding failure must name the file and exit 1 instead of raising from the checker.
+    _init_minimal_valid_repo(tmp_path)
+    (tmp_path / "README.md").write_bytes(b"# Bad \xff\xfe bytes\n")
+    errors = check_repo(tmp_path)
+    assert len(errors) == 1
+    assert errors[0].startswith("README.md: ")
+    assert "not valid UTF-8" in errors[0]
+
+    assert main(["--root", str(tmp_path), "--max-units", "1000"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out.startswith("[x] README.md: not valid UTF-8")
+    assert captured.err == ""
+
+
+def test_invalid_utf8_claude_md_is_a_diagnostic(tmp_path: Path) -> None:
+    # CLAUDE.md is read before any link scan; decoding failures there must be reported.
+    _init_minimal_valid_repo(tmp_path)
+    (tmp_path / "CLAUDE.md").write_bytes(b"@AGENTS.md\n\xff\n")
+    errors = check_repo(tmp_path)
+    assert any(error.startswith("CLAUDE.md: ") and "not valid UTF-8" in error for error in errors)
+
+
+def test_invalid_utf8_in_dead_record_stays_out_of_scope(tmp_path: Path) -> None:
+    # Dead records are exempt from living-doc checks, so their bytes must not be decoded.
+    _init_minimal_valid_repo(tmp_path)
+    (tmp_path / "docs/records").mkdir(parents=True)
+    (tmp_path / "docs/records/old.md").write_bytes(b"\xff\xfe historical\n")
+    assert check_repo(tmp_path) == []

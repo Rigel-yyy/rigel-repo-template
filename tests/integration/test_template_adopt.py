@@ -1,11 +1,9 @@
-import subprocess
 from pathlib import Path
 
 import copier
 import yaml
+from _source_snapshot import TEMPLATE_TAG, git, snapshot_bytes, tagged_source, tracked_seed_changes
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-TEMPLATE_TAG = "v0.1.0"
 ADOPTION_BRANCH = "chore/adopt-repo-template"
 LEGACY_SEEDS: dict[str, bytes] = {
     "AGENTS.md": b"# Legacy Agents\r\n\r\nKeep the existing local rules.\r\n",
@@ -34,40 +32,23 @@ MANAGED_FILES = (
 )
 
 
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args],
-        cwd=cwd,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-
-
-def _tagged_source(tmp_path: Path) -> Path:
-    source = tmp_path / "source.git"
-    _git(tmp_path, "clone", "--bare", "--single-branch", str(REPO_ROOT), str(source))
-    _git(source, "tag", "-f", TEMPLATE_TAG)
-    return source
-
-
 def _init_legacy_repo(repo: Path) -> str:
     for rel, content in LEGACY_SEEDS.items():
         path = repo / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
-    _git(repo, "init", "-b", "main")
-    _git(repo, "config", "user.email", "test@example.com")
-    _git(repo, "config", "user.name", "Test User")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-m", "chore: legacy baseline")
-    baseline = _git(repo, "rev-parse", "HEAD").strip()
-    _git(repo, "checkout", "-b", ADOPTION_BRANCH)
+    git(repo, "init", "-b", "main")
+    git(repo, "config", "user.email", "test@example.com")
+    git(repo, "config", "user.name", "Test User")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "chore: legacy baseline")
+    baseline = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "checkout", "-b", ADOPTION_BRANCH)
     return baseline
 
 
 def test_brownfield_adoption_preserves_every_seed_byte(tmp_path: Path) -> None:
-    source = _tagged_source(tmp_path)
+    source = tagged_source(tmp_path)
     repo = tmp_path / "legacy-repo"
     repo.mkdir()
     baseline = _init_legacy_repo(repo)
@@ -90,10 +71,10 @@ def test_brownfield_adoption_preserves_every_seed_byte(tmp_path: Path) -> None:
 
     for rel, expected in LEGACY_SEEDS.items():
         assert (repo / rel).read_bytes() == expected, f"clobbered seed {rel}"
-    assert set(_git(repo, "ls-files").splitlines()) == set(LEGACY_SEEDS)
-    assert _git(repo, "status", "--porcelain", "--untracked-files=no").strip() == ""
-    assert _git(repo, "rev-parse", "HEAD").strip() == baseline
-    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == ADOPTION_BRANCH
+    assert set(git(repo, "ls-files").splitlines()) == set(LEGACY_SEEDS)
+    assert tracked_seed_changes(repo) == []
+    assert git(repo, "rev-parse", "HEAD").strip() == baseline
+    assert git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == ADOPTION_BRANCH
 
     for rel in MANAGED_FILES:
         assert (repo / rel).is_file(), f"missing managed file {rel}"
@@ -119,12 +100,23 @@ def test_brownfield_adoption_preserves_every_seed_byte(tmp_path: Path) -> None:
     assert set(ci["jobs"]) == {"python", "docs", "ci"}
     assert ci["jobs"]["ci"]["needs"] == ["python", "docs"]
 
-    assert (repo / ".github/scripts/docs_check.py").read_bytes() == (
-        REPO_ROOT / "checks/docs_check.py"
-    ).read_bytes()
-    assert (repo / "CONTRIBUTING.md").read_bytes() == (
-        REPO_ROOT / "template/CONTRIBUTING.md"
-    ).read_bytes()
-    assert (repo / ".github/labels.json").read_bytes() == (
-        REPO_ROOT / "template/.github/labels.json"
-    ).read_bytes()
+    assert (repo / ".github/scripts/docs_check.py").read_bytes() == snapshot_bytes(
+        source, "checks/docs_check.py"
+    )
+    assert (repo / "CONTRIBUTING.md").read_bytes() == snapshot_bytes(
+        source, "template/CONTRIBUTING.md"
+    )
+    assert (repo / ".github/labels.json").read_bytes() == snapshot_bytes(
+        source, "template/.github/labels.json"
+    )
+
+
+def test_staged_seed_edit_is_detected_by_tracked_status(tmp_path: Path) -> None:
+    repo = tmp_path / "staged-seed"
+    repo.mkdir()
+    _init_legacy_repo(repo)
+    (repo / "README.md").write_bytes(b"# Staged edit\n")
+    git(repo, "add", "README.md")
+
+    assert git(repo, "diff", "--name-only").strip() == ""
+    assert tracked_seed_changes(repo) == ["M  README.md"]

@@ -6,9 +6,8 @@ from pathlib import Path
 
 import copier
 import yaml
+from _source_snapshot import TEMPLATE_TAG, tagged_source
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-TEMPLATE_TAG = "v0.1.0"
 PYTHON_ANSWERS = {
     "project_name": "Demo App",
     "project_slug": "demo-app",
@@ -35,15 +34,8 @@ def _run(args: list[str], cwd: Path) -> str:
     return result.stdout + result.stderr
 
 
-def _tagged_source(tmp_path: Path) -> Path:
-    source = tmp_path / "source.git"
-    _git(tmp_path, "clone", "--bare", "--single-branch", str(REPO_ROOT), str(source))
-    _git(source, "tag", "-f", TEMPLATE_TAG)
-    return source
-
-
 def _hot_plug(tmp_path: Path) -> tuple[Path, dict[str, bytes]]:
-    source = _tagged_source(tmp_path)
+    source = tagged_source(tmp_path)
     project = tmp_path / "demo-app"
     copier.run_copy(
         str(source),
@@ -167,10 +159,14 @@ def test_web_failure_fails_just_check(tmp_path: Path) -> None:
         text=True,
     )
     assert result.returncode != 0, "a failing vitest suite must fail just check"
-    assert "Tests  1 failed" in result.stdout + result.stderr
+    combined = result.stdout + result.stderr
+    assert "Tests  1 failed" in combined
+    assert "formats a greeting" in combined, "vitest must name the failing test"
 
 
-def test_hot_plugged_precommit_web_hook_installs_then_checks(tmp_path: Path) -> None:
+def test_hook_entry_installs_then_checks(tmp_path: Path) -> None:
+    # Runs the hook's entry command directly. pre-commit file filtering and invocation are not
+    # exercised here; that path was checked separately outside this suite.
     project, _ = _hot_plug(tmp_path)
     config = yaml.safe_load((project / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     hooks = [hook for repo in config["repos"] for hook in repo["hooks"]]
@@ -224,7 +220,7 @@ def test_hot_plugged_gitignore_ignores_web_node_modules(tmp_path: Path) -> None:
 def test_baseline_python_repo_already_ignores_web_node_modules(tmp_path: Path) -> None:
     project = tmp_path / "baseline-app"
     copier.run_copy(
-        str(_tagged_source(tmp_path)),
+        str(tagged_source(tmp_path)),
         project,
         data=PYTHON_ANSWERS,
         defaults=True,
@@ -241,7 +237,7 @@ def test_baseline_python_repo_already_ignores_web_node_modules(tmp_path: Path) -
 
 
 def _python_less_hot_plug(tmp_path: Path) -> tuple[Path, bytes]:
-    source = _tagged_source(tmp_path)
+    source = tagged_source(tmp_path)
     project = tmp_path / "notes-app"
     copier.run_copy(
         str(source),
@@ -301,7 +297,7 @@ def test_python_less_hot_plug_ignores_web_dist_without_seed_change(tmp_path: Pat
 def test_python_less_seed_ignores_web_dist_before_hot_plug(tmp_path: Path) -> None:
     project = tmp_path / "notes-seed"
     copier.run_copy(
-        str(_tagged_source(tmp_path)),
+        str(tagged_source(tmp_path)),
         project,
         data={
             "project_name": "Notes Seed",
