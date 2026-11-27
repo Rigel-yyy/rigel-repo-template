@@ -145,13 +145,14 @@ def test_links_in_fenced_and_inline_code_are_ignored(tmp_path: Path) -> None:
 
 
 def test_indented_fences_inside_list_items_are_ignored(tmp_path: Path) -> None:
-    # CommonMark allows fences nested in list items; scanning their contents reports fake links.
+    # CommonMark allows fences nested in list items (indented past three spaces); scanning
+    # their contents reports fake links.
     _init_minimal_valid_repo(tmp_path)
     _write(
         tmp_path,
         "README.md",
-        "- example:\n\n  ```markdown\n  [fake](missing.md)\n  ```\n\n"
-        "- tilde:\n\n  ~~~~\n  [also fake](missing2.md)\n  ~~~~\n",
+        "- example:\n\n    ```markdown\n    [fake](missing.md)\n    ```\n\n"
+        "- tilde:\n\n    ~~~~\n    [also fake](missing2.md)\n    ~~~~\n",
     )
     assert check_repo(tmp_path) == []
 
