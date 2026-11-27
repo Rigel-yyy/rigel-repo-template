@@ -1,0 +1,21 @@
+# Agent scratchpad (zero authority)
+.ai/
+.orca/
+.superpowers/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+{% if use_python %}
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+{% endif %}{% if use_web_ts %}
+# Web (TypeScript / pnpm)
+web/node_modules/
+web/dist/
+{% endif -%}

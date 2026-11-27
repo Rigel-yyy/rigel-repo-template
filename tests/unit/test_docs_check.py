@@ -207,3 +207,13 @@ def test_main_reports_stdout_and_exit_status_and_honors_max_units(
 
     assert main(["--root", str(tmp_path), "--max-units", "1001"]) == 0
     assert capsys.readouterr().out == "[ok] docs check passed.\n"
+
+
+def test_docs_check_sync() -> None:
+    repo = Path(__file__).resolve().parents[2]
+    canonical = (repo / "checks/docs_check.py").read_bytes()
+    template_copy = (
+        repo / "template/.github/{% if use_docs_check %}scripts{% endif %}/docs_check.py"
+    )
+    assert template_copy.is_file() and not template_copy.is_symlink()
+    assert template_copy.read_bytes() == canonical

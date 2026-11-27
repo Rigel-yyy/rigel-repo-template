@@ -1,0 +1,28 @@
+# Local fast feedback; CI remains the authoritative gate.
+# Install: uvx pre-commit install
+{% if not use_python and not use_web_ts %}repos: []
+{% else %}repos:
+{% if use_python %}  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        files: ^(src|tests)/
+      - id: ruff-format
+        files: ^(src|tests)/
+  - repo: local
+    hooks:
+      - id: ty-check
+        name: ty check (src/)
+        entry: uv run --locked ty check src/
+        language: system
+        files: ^src/
+        pass_filenames: false
+{% endif %}{% if use_web_ts %}  - repo: local
+    hooks:
+      - id: biome-check
+        name: biome check (web/)
+        entry: pnpm --dir web run check
+        language: system
+        files: ^web/
+        pass_filenames: false
+{% endif %}{% endif -%}

@@ -51,3 +51,15 @@ def test_issue_template_frontmatter_and_exact_watermark() -> None:
 def test_claude_md_is_pure_pointer() -> None:
     content = (ROOT / "CLAUDE.md").read_text(encoding="utf-8").strip()
     assert content == "@AGENTS.md"
+
+
+def test_template_governance_files_match_root() -> None:
+    for rel in (
+        ".github/ISSUE_TEMPLATE/issue.md",
+        ".github/ISSUE_TEMPLATE/config.yml",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        ".github/labels.json",
+        "CLAUDE.md",
+        "CONTRIBUTING.md",
+    ):
+        assert (ROOT / "template" / rel).read_bytes() == (ROOT / rel).read_bytes(), rel

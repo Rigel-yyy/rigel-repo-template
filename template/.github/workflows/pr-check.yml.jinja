@@ -1,0 +1,16 @@
+name: PR check
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: pr-check-${{ "{{" }} github.event.pull_request.number {{ "}}" }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  call-pr-check:
+    uses: Rigel-yyy/rigel-repo-template/.github/workflows/reusable-pr-check.yml@{{ workflow_ref }}
