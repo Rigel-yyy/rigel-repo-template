@@ -69,6 +69,17 @@ def test_fixture_commit_ignores_host_signing_configuration(tmp_path: Path) -> No
     assert git(repo, "rev-parse", "HEAD")
 
 
+def test_ignored_untracked_production_file_fails_the_fixture(tmp_path: Path) -> None:
+    repo = _fixture_repo(tmp_path)
+    ignored_source = repo / "template/ignored.generated.py"
+    ignored_source.write_text("untracked = True\n", encoding="utf-8")
+    (repo / ".git/info/exclude").write_text("*.generated.py\n", encoding="utf-8")
+    assert git(repo, "check-ignore", "-q", "template/ignored.generated.py") == ""
+
+    with pytest.raises(pytest.fail.Exception, match=r"template/ignored\.generated\.py"):
+        tagged_source(tmp_path, repo_root=repo)
+
+
 def test_dirty_tests_directory_is_a_permitted_authoring_edit(tmp_path: Path) -> None:
     repo = _fixture_repo(tmp_path)
     (repo / "tests/test_ok.py").write_text(

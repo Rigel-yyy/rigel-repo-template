@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from checks.pr_check import extract_template_version, main, parse_classification, validate_pr
+from checks.pr_check import (
+    _git_changed_files,
+    extract_template_version,
+    main,
+    parse_classification,
+    validate_pr,
+)
 
 TEMPLATE = (Path(__file__).resolve().parents[2] / ".github/PULL_REQUEST_TEMPLATE.md").read_text(
     encoding="utf-8"
@@ -299,7 +305,8 @@ def test_main_default_git_diff_uses_env_body_and_propagates_base_ref(
 
     def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         calls.append((command, kwargs))
-        return subprocess.CompletedProcess(command, 0, stdout="src/from_diff.py\n", stderr="")
+        stdout = "src/from_diff.py\n" if kwargs.get("text") else b"src/from_diff.py\0"
+        return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
 
     monkeypatch.setattr("checks.pr_check.subprocess.run", fake_run)
     monkeypatch.setenv("PR_BODY", VALID_MECHANICAL_BODY)
@@ -319,10 +326,37 @@ def test_main_default_git_diff_uses_env_body_and_propagates_base_ref(
     assert captured.err == ""
     assert calls == [
         (
-            ["git", "diff", "--name-only", "origin/release...HEAD"],
-            {"check": True, "capture_output": True, "text": True},
+            ["git", "diff", "--name-only", "-z", "origin/release...HEAD"],
+            {"check": True, "capture_output": True},
         )
     ]
+
+
+def test_git_changed_files_preserves_utf8_paths_from_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "unicode-source"
+    repo.mkdir()
+
+    def git(*args: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+    git("init", "-b", "main")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test User")
+    git("config", "commit.gpgsign", "false")
+    git("config", "core.quotePath", "true")
+    git("commit", "--allow-empty", "-m", "base")
+    git("update-ref", "refs/heads/origin/main", "HEAD")
+    git("switch", "-c", "feature")
+    source = repo / "src/文.py"
+    source.parent.mkdir()
+    source.write_text("value = 1\n", encoding="utf-8")
+    git("add", "src/文.py")
+    git("commit", "-m", "add Unicode source")
+    monkeypatch.chdir(repo)
+
+    assert _git_changed_files("main") == ["src/文.py"]
 
 
 def test_main_failed_git_diff_emits_captured_stderr_on_stdout(
@@ -331,7 +365,7 @@ def test_main_failed_git_diff_emits_captured_stderr_on_stdout(
     # CalledProcessError must become an actionable stdout error retaining git's stderr detail.
 
     def fake_run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        raise subprocess.CalledProcessError(128, command, stderr="fatal: unknown revision")
+        raise subprocess.CalledProcessError(128, command, stderr=b"fatal: unknown revision\n")
 
     monkeypatch.setattr("checks.pr_check.subprocess.run", fake_run)
     monkeypatch.setenv("PR_BODY", VALID_MECHANICAL_BODY)
@@ -341,6 +375,7 @@ def test_main_failed_git_diff_emits_captured_stderr_on_stdout(
     captured = capsys.readouterr()
     assert "::error::unable to read PR check inputs:" in captured.out
     assert "fatal: unknown revision" in captured.out
+    assert "b'fatal" not in captured.out
     assert "[x] PR check failed." in captured.out
     assert captured.err == ""
 

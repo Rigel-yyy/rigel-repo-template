@@ -32,7 +32,7 @@ def test_reusable_pr_check_exposes_versioned_checker_contract() -> None:
 
     resolver = _step(job, "Resolve checker ref")
     assert resolver["env"]["INPUT_REF"] == "${{ inputs.checks_ref }}"
-    assert resolver["env"]["WORKFLOW_REF"] == "${{ github.workflow_ref }}"
+    assert resolver["env"]["WORKFLOW_REF"] == "${{ job.workflow_ref }}"
     assert resolver["run"].count('echo "value=') == 3
 
     template_checkout = _step(job, "Checkout template checks/")
@@ -42,6 +42,12 @@ def test_reusable_pr_check_exposes_versioned_checker_contract() -> None:
     assert template_checkout["with"]["path"] == "_template_checks"
     assert template_checkout["with"]["sparse-checkout"] == "checks"
     assert template_checkout["with"]["persist-credentials"] is False
+
+
+def test_contributing_names_the_actual_reusable_workflow_check() -> None:
+    for relative in ("CONTRIBUTING.md", "template/CONTRIBUTING.md"):
+        contract = (ROOT / relative).read_text(encoding="utf-8")
+        assert "`ci` and `call-pr-check / pr-check`" in contract
 
 
 def test_pr_checker_receives_pr_data_only_through_environment() -> None:

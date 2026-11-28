@@ -37,7 +37,19 @@ def dirty_production_paths(repo_root: Path) -> list[str]:
         ".",
         ":(exclude)tests",
     )
-    return output.splitlines()
+    ignored = git(
+        repo_root,
+        "-c",
+        "core.excludesFile=/dev/null",
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--",
+        "template",
+    )
+    # An ignored file can enter a local render but never appear in the committed snapshot.
+    return [*output.splitlines(), *(f"!! {path}" for path in ignored.splitlines())]
 
 
 def tagged_source(tmp_path: Path, repo_root: Path = REPO_ROOT) -> Path:
