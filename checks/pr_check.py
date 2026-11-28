@@ -131,12 +131,13 @@ def validate_pr(body: str, template_text: str, changed_files: list[str]) -> list
 
 def _git_changed_files(base_ref: str) -> list[str]:
     result = subprocess.run(
-        ["git", "diff", "--name-only", f"origin/{base_ref}...HEAD"],
+        ["git", "diff", "--name-only", "-z", f"origin/{base_ref}...HEAD"],
         check=True,
         capture_output=True,
-        text=True,
     )
-    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    # NUL-delimited git paths are unquoted. Escape invalid UTF-8 for readable diagnostics.
+    output = result.stdout.decode("utf-8", errors="backslashreplace")
+    return [path for path in output.split("\0") if path]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -166,7 +167,11 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, UnicodeError, subprocess.SubprocessError) as error:
         detail = str(error)
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
-            detail = error.stderr.strip()
+            stderr = error.stderr
+            if isinstance(stderr, bytes):
+                detail = stderr.decode("utf-8", errors="backslashreplace").strip()
+            else:
+                detail = stderr.strip()
         print(f"::error::unable to read PR check inputs: {detail}")
         print("[x] PR check failed. Fix the inputs and rerun the checker.")
         return 1

@@ -49,7 +49,7 @@ package_name:
   when: "{{ use_python }}"
   help: Python import package name under src/
   default: "{{ project_slug | replace('-', '_') }}"
-  validator: "{% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}must be valid snake_case identifier{% endif %}{% if package_name != package_name.strip() %}package_name must not have surrounding whitespace{% endif %}"
+  validator: "{% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}must be valid snake_case identifier{% endif %}{% if package_name in ('False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield') %}must not be a Python keyword{% endif %}{% if package_name != package_name.strip() %}package_name must not have surrounding whitespace{% endif %}"
 
 python_version:
   type: str

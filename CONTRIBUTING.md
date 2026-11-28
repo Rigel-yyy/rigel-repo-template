@@ -38,7 +38,7 @@ Open pull requests as drafts using `.github/PULL_REQUEST_TEMPLATE.md` (its HTML 
 
 - **Classification floor:** Any diff touching `src/`, `web/src/`, `pyproject.toml`, `web/package.json`, or `CONTEXT.md` cannot self-declare `mechanical` or `docs`.
 - **Short form:** `mechanical` and `docs` PRs keep only `## 分级` and a one-line `## Capability delta` (`无行为增量`).
-- **Required checks:** `ci` and `pr-check` must pass before merging. Direct pushes and force-pushes to `main` are forbidden once branch protection is enabled.
+- **Required checks:** `ci` and `call-pr-check / pr-check` must pass before merging. The latter is the combined caller/reusable-job check name; copy the observed names when enabling branch protection. Direct pushes and force-pushes to `main` are forbidden once branch protection is enabled.
 
 ## Workaround and contract comments
 

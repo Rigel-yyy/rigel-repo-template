@@ -22,7 +22,7 @@ git checkout -b chore/adopt-repo-template
 uvx copier copy gh:Rigel-yyy/rigel-repo-template .
 ```
 
-Then reconcile `CLAUDE.md`/`AGENTS.md`, `pyproject.toml`, and `justfile` by hand, or with the optional `repo-adopt` helper (planned for Task 7; not installed yet), run `just check`, open a PR, and run `just sync-labels` after merge.
+Then reconcile `CLAUDE.md`/`AGENTS.md`, `pyproject.toml`, and `justfile` by hand, or with the optional `repo-adopt` helper when available, run `just check`, open a PR, and run `just sync-labels` after merge.
 
 ## Upgrade or add a capability later
 
@@ -50,4 +50,4 @@ just test
 
 ## Historical design records
 
-`docs/superpowers/` holds the original design spec and implementation plan. They are historical decisions. Where they describe behavior that was later changed (for example the minimal `just check` message or the brownfield test scope), the current behavior is documented here and in the task report, not in those records.
+`docs/superpowers/` holds the original design spec and implementation plan. They are historical decisions. Where they describe behavior that was later changed (for example the minimal `just check` message or the brownfield test scope), the current behavior is documented here, in `copier.yml`, and in the generated templates; history is not rewritten.

@@ -26,7 +26,7 @@ jobs:
         id: ref
         env:
           INPUT_REF: ${{ inputs.checks_ref }}
-          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_REF: ${{ job.workflow_ref }}
           IS_SELF: ${{ github.repository == 'Rigel-yyy/rigel-repo-template' }}
         run: |
           if [ -n "$INPUT_REF" ]; then
