@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+{% if use_python %}  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv python install {{ python_version }}
+      - run: uv sync --locked
+      - run: uv run --locked ruff check src tests
+      - run: uv run --locked ruff format --check src tests
+      - run: uv run --locked ty check src
+      - run: uv run --locked pytest -q
+
+{% endif %}{% if use_web_ts %}  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - run: pnpm run test
+
+{% endif %}{% if use_docs_check %}  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 .github/scripts/docs_check.py
+
+{% endif %}  ci:
+{% set enabled_jobs = [] %}{% if use_python %}{% set _ = enabled_jobs.append("python") %}{% endif %}{% if use_web_ts %}{% set _ = enabled_jobs.append("web") %}{% endif %}{% if use_docs_check %}{% set _ = enabled_jobs.append("docs") %}{% endif %}{% if enabled_jobs %}    needs: [{{ enabled_jobs | join(", ") }}]
+    if: always()
+{% endif %}    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate CI results
+{% if enabled_jobs %}        env:
+          NEEDS_JSON: ${{ "{{" }} toJSON(needs) {{ "}}" }}
+        run: |
+          python3 -c 'import json, os, sys; needs = json.loads(os.environ["NEEDS_JSON"]); failed = [k for k, v in needs.items() if v.get("result") != "success"]; sys.exit(f"[x] failed jobs: {failed}") if failed else print("[ok] all CI jobs succeeded")'
+{% else %}        run: echo "[ok] minimal repository CI passed"
+{% endif %}

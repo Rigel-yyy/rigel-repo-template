@@ -1,0 +1,19 @@
+# CONTEXT — {{ project_name }}
+
+Ratified domain and process vocabulary. Only human-approved `behavior` PRs add or redefine terms here; touching `CONTEXT.md` triggers the PR classification floor.
+
+## Domain vocabulary
+
+| Term | Meaning (one line) |
+|---|---|
+| {{ project_name | replace('|', '\\|') }} | {{ description | replace('|', '\\|') }} |
+
+## Process vocabulary
+
+| Term | Meaning (one line) |
+|---|---|
+| Classification (`分级`) | PR self-declared class (`behavior`, `mechanical`, `docs`); diff shape enforces a floor |
+| Capability delta | One-screen statement of observable behavior changes and explicit `Out of scope` exclusions |
+| Spec delta | Condensed design decisions written as choice points with rejected alternatives in parentheses |
+| Merge Danger | Effect-level reversibility (`Door: one-way` or `two-way`), external contract impact, and blast radius |
+| Dual release (`双放行`) | Human gate for unattended agent execution on an issue: `needs-triage` absent AND `mechanical` present |

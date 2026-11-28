@@ -1,0 +1,63 @@
+name: Reusable PR check
+
+on:
+  workflow_call:
+    inputs:
+      checks_ref:
+        description: "Optional override ref for Rigel-yyy/rigel-repo-template checks/"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  pr-check:
+    name: pr-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve checker ref
+        id: ref
+        env:
+          INPUT_REF: ${{ inputs.checks_ref }}
+          WORKFLOW_REF: ${{ job.workflow_ref }}
+          IS_SELF: ${{ github.repository == 'Rigel-yyy/rigel-repo-template' }}
+        run: |
+          if [ -n "$INPUT_REF" ]; then
+            echo "value=$INPUT_REF" >> "$GITHUB_OUTPUT"
+          elif [ "$IS_SELF" = "true" ]; then
+            echo "value=SELF" >> "$GITHUB_OUTPUT"
+          else
+            parsed="${WORKFLOW_REF##*@}"
+            echo "value=${parsed:-main}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout template checks/
+        if: steps.ref.outputs.value != 'SELF'
+        uses: actions/checkout@v4
+        with:
+          repository: Rigel-yyy/rigel-repo-template
+          ref: ${{ steps.ref.outputs.value }}
+          path: _template_checks
+          sparse-checkout: checks
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run PR contract checker
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.base_ref }}
+          CHECKER_ROOT: ${{ steps.ref.outputs.value == 'SELF' && '.' || '_template_checks' }}
+        run: |
+          python3 "${CHECKER_ROOT}/checks/pr_check.py" \
+            --template .github/PULL_REQUEST_TEMPLATE.md \
+            --base-ref "$BASE_REF"

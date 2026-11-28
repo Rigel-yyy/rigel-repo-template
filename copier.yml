@@ -1,0 +1,79 @@
+_min_copier_version: "9.8.0"
+_subdirectory: template
+_answers_file: .copier-answers.yml
+
+_skip_if_exists:
+  - AGENTS.md
+  - CLAUDE.md
+  - CONTEXT.md
+  - README.md
+  - .gitignore
+  - .pre-commit-config.yaml
+  - justfile
+  - pyproject.toml
+  - uv.lock
+  - src/**
+  - tests/**
+  - web/**
+  - docs/**/.gitkeep
+
+project_name:
+  type: str
+  help: Human-readable project name (e.g. "My Tool")
+  validator: "{% if not project_name.strip() %}project_name must not be empty{% endif %}{% if project_name | regex_search('[\\r\\n]') %}project_name must be a single line{% endif %}"
+
+project_slug:
+  type: str
+  help: Repository slug in kebab-case (e.g. "my-tool")
+  default: "{{ project_name | lower | replace(' ', '-') | replace('_', '-') }}"
+  validator: "{% if not (project_slug | regex_search('^[a-z0-9][a-z0-9-]*$')) %}must match ^[a-z0-9][a-z0-9-]*${% endif %}{% if project_slug != project_slug.strip() %}project_slug must not have surrounding whitespace{% endif %}"
+
+description:
+  type: str
+  help: One-line summary of the repository
+  validator: "{% if not description.strip() %}description must not be empty{% endif %}{% if description | regex_search('[\\r\\n]') %}description must be a single line{% endif %}{% if description | regex_search('[\\\\x00-\\\\x1f\\\\x7f]') %}description must not contain control characters{% endif %}"
+
+github_owner:
+  type: str
+  help: GitHub owner (user or org)
+  default: Rigel-yyy
+  validator: "{% if not (github_owner | regex_search('^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$')) %}must be a valid GitHub user or organization{% endif %}{% if github_owner != github_owner.strip() %}github_owner must not have surrounding whitespace{% endif %}"
+
+use_python:
+  type: bool
+  help: Enable root Python toolchain (uv + ruff + ty + pytest)
+  default: true
+
+package_name:
+  type: str
+  when: "{{ use_python }}"
+  help: Python import package name under src/
+  default: "{{ project_slug | replace('-', '_') }}"
+  validator: "{% if not (package_name | regex_search('^[a-z][a-z0-9_]*$')) %}must be valid snake_case identifier{% endif %}{% if package_name in ('False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield') %}must not be a Python keyword{% endif %}{% if package_name != package_name.strip() %}package_name must not have surrounding whitespace{% endif %}"
+
+python_version:
+  type: str
+  when: "{{ use_python }}"
+  help: Minimum and CI Python version
+  default: "3.12"
+  validator: "{% if not (python_version | regex_search('^3[.](1[2-9]|[2-9][0-9])$')) %}must be an explicit 3.N version with N >= 12{% endif %}{% if python_version != python_version.strip() %}python_version must not have surrounding whitespace{% endif %}"
+
+use_web_ts:
+  type: bool
+  help: Enable TypeScript web/ stack (pnpm + biome + tsc + vitest)
+  default: false
+
+use_docs_check:
+  type: bool
+  help: Enable offline 4-rule lightweight docs checker in just check and CI
+  default: false
+
+use_auto_inbox:
+  type: bool
+  help: Include Auto Inbox coordinate block placeholder in AGENTS.md
+  default: false
+
+workflow_ref:
+  type: str
+  help: Git ref for Rigel-yyy/rigel-repo-template reusable workflows
+  default: v1

@@ -1,0 +1,50 @@
+# {{ project_name }}
+
+Instructions for coding agents working in this repository. Claude Code loads this file through `CLAUDE.md`; other harnesses read it directly.
+
+## What this repo is
+
+{{ description }}
+
+## Layout
+
+{% if use_python -%}
+- `src/{{ package_name }}/`: Python source package.
+- `tests/{unit,integration,e2e}/`: tiered pytest suites.
+{% endif -%}
+{% if use_web_ts -%}
+- `web/`: TypeScript frontend (`pnpm` + `biome` + `tsc` + `vitest`).
+{% endif -%}
+- `docs/adr/`: architectural decision records (terminal, citable).
+- `docs/superpowers/{specs,plans}/` and `docs/records/`: point-in-time design records (dead; never link from living docs).
+
+## Hard rules
+
+1. Run `just check` before committing or opening a pull request.
+2. Any linter or type exemption outside tests carries a `CONTRACT(<name>):` or `WORKAROUND(<topic>):` comment marking it as not to be imitated.
+3. Never apply or remove issue routing labels (`mechanical`, `needs-design`) or remove `needs-triage`; routing is human-only.
+4. Keep `.ai/` out of version control and never cite files inside `.ai/` as authority.
+
+## Commands
+
+- `just setup` -> install local dependencies
+- `just check` -> fast static checks and unit tests
+- `just test` -> full check and test suite
+- `just sync-labels` -> idempotently sync `.github/labels.json` to GitHub
+
+## Further reading
+
+- Collaboration norms, wording contract, and label taxonomy: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Ratified domain vocabulary: [CONTEXT.md](CONTEXT.md)
+- Human overview: [README.md](README.md)
+{% if use_auto_inbox %}
+## Auto Inbox
+
+Pending-issue intake queue backed by Feishu Base; procedure owned by user-level skill `auto-inbox`.
+
+```text
+base_token:
+table_id:
+form_url:
+```
+{% endif -%}

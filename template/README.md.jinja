@@ -1,0 +1,53 @@
+# {{ project_name }}
+
+{{ description }}
+
+## Prerequisites
+
+- `just`, which runs every recipe below.
+- `gh`, used only by `just sync-labels`.
+{% if use_python %}- `uv`, which runs the locked Python toolchain. CI runs `uv python install {{ python_version }}`.
+{% endif %}{% if not use_python %}- `python3` on PATH for `just sync-labels`{% if use_docs_check %} and `just check-docs`; both use{% else %}; it uses{% endif %} the standard library only.
+{% elif use_docs_check %}- `python3` on PATH for `just check-docs`; it uses the standard library only.
+{% endif %}{% if use_web_ts %}- Node 20 and pnpm 10 for the `web/` stack. `packageManager` in `web/package.json` pins the pnpm version.
+{% endif %}
+## Setup and checks
+
+Run `just setup` after cloning and after changing a dependency manifest or lockfile. Then run the normal gates:
+
+```bash
+just setup
+just check
+just test
+```
+
+`just check` does not reinstall dependencies; it checks what `just setup` installed.
+{% if use_python %}
+`just setup` runs `uv sync --locked`.
+{% endif %}{% if use_web_ts %}
+`just setup` runs `just setup-web`, which runs `pnpm --dir web install --frozen-lockfile` when `web/package.json` exists.
+{% endif %}{% if not use_python and not use_web_ts %}
+This repository has no runtime toolchain: `just setup` prints a message and installs nothing. `just check` also {% if use_docs_check %}runs `just check-docs` using the Python standard library{% else %}prints a message{% endif %}.
+{% endif %}
+The Windows recipe variants are included but are not verified by this template's tests.
+
+## Pre-commit
+
+{% if use_web_ts %}The `web-check` hook in `.pre-commit-config.yaml` runs only for files under `web/`. Each run executes `just setup-web check-web`: a frozen install from `web/pnpm-lock.yaml`, then `biome check .`, `tsc --noEmit`, and `vitest run`. It does not need a prior `just setup`, but `pnpm` must be on PATH.
+
+Install the hooks with `pre-commit install`{% if use_python %} (or `uvx pre-commit install` when uv is installed){% endif %}.
+{% else %}No `web/` stack is enabled, so the seeded web hook matches no files.
+{% endif %}
+## Template ownership
+
+`copier update` refreshes managed files only: CI workflows, issue and pull request templates, `.github/labels.json`, `CONTRIBUTING.md`, the docs checker, and `.copier-answers.yml`.
+
+Seed files are created once and an update never overwrites them: `AGENTS.md`, `CLAUDE.md`, `CONTEXT.md`, `README.md`, `.gitignore`, `.pre-commit-config.yaml`, `justfile`{% if use_python %}, `pyproject.toml`, `uv.lock`, `src/`, and `tests/`{% endif %}{% if use_web_ts %}, `web/`{% endif %}, and `docs/**/.gitkeep`. Other existing `docs/` files are not update-protected by that pattern.
+{% if use_web_ts %}
+Web configuration (`web/biome.json`, `web/package.json`, and `web/pnpm-lock.yaml`) is seed. A later template change to it does not reach this repository automatically; reconcile it by hand.
+{% endif %}
+## Documentation
+
+- Agent entry router: [AGENTS.md](AGENTS.md)
+- Collaboration contract and label taxonomy: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Ratified domain terminology: [CONTEXT.md](CONTEXT.md)

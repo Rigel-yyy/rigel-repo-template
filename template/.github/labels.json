@@ -1,0 +1,52 @@
+[
+  {
+    "name": "bug",
+    "color": "d73a4a",
+    "description": "Type: observed behavior differs from expected behavior"
+  },
+  {
+    "name": "enhancement",
+    "color": "a2eeef",
+    "description": "Type: desired capability or outcome"
+  },
+  {
+    "name": "question",
+    "color": "d876e3",
+    "description": "Type: explanation, discussion, or judgment requested"
+  },
+  {
+    "name": "needs-triage",
+    "color": "fbca04",
+    "description": "Routing: human allocation pending; no unattended execution"
+  },
+  {
+    "name": "needs-design",
+    "color": "0e8a16",
+    "description": "Routing: human-agent design path; no unattended execution"
+  },
+  {
+    "name": "mechanical",
+    "color": "1d76db",
+    "description": "Routing: human-approved unattended implementation"
+  },
+  {
+    "name": "resolution:resolved",
+    "color": "006b75",
+    "description": "Resolution: request satisfied"
+  },
+  {
+    "name": "resolution:duplicate",
+    "color": "cfd3d7",
+    "description": "Resolution: superseded by another issue"
+  },
+  {
+    "name": "resolution:invalid",
+    "color": "e4e669",
+    "description": "Resolution: issue premise does not hold"
+  },
+  {
+    "name": "resolution:wontfix",
+    "color": "ffffff",
+    "description": "Resolution: deliberately not pursued"
+  }
+]
