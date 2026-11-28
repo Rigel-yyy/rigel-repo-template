@@ -80,6 +80,27 @@ def test_ignored_untracked_production_file_fails_the_fixture(tmp_path: Path) -> 
         tagged_source(tmp_path, repo_root=repo)
 
 
+def test_global_ignored_production_file_fails_the_fixture(tmp_path: Path) -> None:
+    global_ignore = tmp_path / "host.ignore"
+    global_ignore.write_text("*.generated.py\n", encoding="utf-8")
+    global_config = tmp_path / "host.gitconfig"
+    global_config.write_text(f"[core]\n\texcludesFile = {global_ignore}\n", encoding="utf-8")
+    environment = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path / "host-home"),
+        "GIT_CONFIG_GLOBAL": str(global_config),
+        "GIT_CONFIG_SYSTEM": str(tmp_path / "nonexistent-system.gitconfig"),
+    }
+    with patch.dict(os.environ, environment, clear=True):
+        repo = _fixture_repo(tmp_path)
+        ignored_source = repo / "template/ignored.generated.py"
+        ignored_source.write_text("untracked = True\n", encoding="utf-8")
+        assert git(repo, "check-ignore", "-q", "template/ignored.generated.py") == ""
+
+        with pytest.raises(pytest.fail.Exception, match=r"template/ignored\.generated\.py"):
+            tagged_source(tmp_path, repo_root=repo)
+
+
 def test_dirty_tests_directory_is_a_permitted_authoring_edit(tmp_path: Path) -> None:
     repo = _fixture_repo(tmp_path)
     (repo / "tests/test_ok.py").write_text(

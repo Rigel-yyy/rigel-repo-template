@@ -30,6 +30,8 @@ def dirty_production_paths(repo_root: Path) -> list[str]:
     # below copies committed objects only, so any of them would silently differ from tests.
     output = git(
         repo_root,
+        "-c",
+        "core.excludesFile=/dev/null",
         "status",
         "--porcelain",
         "--untracked-files=all",
