@@ -40,6 +40,7 @@ def _init_legacy_repo(repo: Path) -> str:
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.email", "test@example.com")
     git(repo, "config", "user.name", "Test User")
+    git(repo, "config", "commit.gpgsign", "false")
     git(repo, "add", "-A")
     git(repo, "commit", "-m", "chore: legacy baseline")
     baseline = git(repo, "rev-parse", "HEAD").strip()

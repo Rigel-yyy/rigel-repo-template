@@ -16,7 +16,20 @@ PYTHON_ANSWERS = {
 CUSTOM_AGENTS_NOTE = "\nLocal rule: custom Python source stays authoritative.\n"
 CUSTOM_SOURCE = '"""Custom Python module."""\n\n__version__ = "0.1.0"\n\nVALUE = 42\n'
 PNPM_CHECK_ECHO = "> biome check . && tsc --noEmit"
-SEED_FILES = ("justfile", ".pre-commit-config.yaml", ".gitignore")
+SEED_FILES = (
+    "README.md",
+    "CONTEXT.md",
+    ".gitignore",
+    ".pre-commit-config.yaml",
+    "justfile",
+    "pyproject.toml",
+    "uv.lock",
+    "tests/unit/test_smoke.py",
+    "docs/adr/.gitkeep",
+    "docs/records/.gitkeep",
+    "docs/superpowers/plans/.gitkeep",
+    "docs/superpowers/specs/.gitkeep",
+)
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -50,6 +63,7 @@ def _hot_plug(tmp_path: Path) -> tuple[Path, dict[str, bytes]]:
     _git(project, "init", "-b", "main")
     _git(project, "config", "user.email", "test@example.com")
     _git(project, "config", "user.name", "Test User")
+    _git(project, "config", "commit.gpgsign", "false")
     agents_path = project / "AGENTS.md"
     source_path = project / "src/demo_app/__init__.py"
     agents_path.write_text(
@@ -128,6 +142,7 @@ def test_hot_plugged_just_setup_check_test_run_real_web_stack(tmp_path: Path) ->
 def test_setup_web_uses_frozen_lockfile(tmp_path: Path) -> None:
     project, _ = _hot_plug(tmp_path)
     _run(["just", "setup"], project)
+    lockfile = (project / "web/pnpm-lock.yaml").read_bytes()
     package_path = project / "web/package.json"
     package = json.loads(package_path.read_text(encoding="utf-8"))
     package["devDependencies"]["left-pad"] = "^1.3.0"
@@ -142,6 +157,7 @@ def test_setup_web_uses_frozen_lockfile(tmp_path: Path) -> None:
     assert result.returncode != 0, "a stale lockfile must not be silently rewritten"
     combined = result.stdout + result.stderr
     assert "frozen-lockfile" in combined or "not up to date" in combined
+    assert (project / "web/pnpm-lock.yaml").read_bytes() == lockfile
 
 
 def test_web_failure_fails_just_check(tmp_path: Path) -> None:
@@ -257,6 +273,7 @@ def _python_less_hot_plug(tmp_path: Path) -> tuple[Path, bytes]:
     _git(project, "init", "-b", "main")
     _git(project, "config", "user.email", "test@example.com")
     _git(project, "config", "user.name", "Test User")
+    _git(project, "config", "commit.gpgsign", "false")
     _git(project, "add", "-A")
     _git(project, "commit", "-m", "chore: python-less seed")
     gitignore_before = (project / ".gitignore").read_bytes()

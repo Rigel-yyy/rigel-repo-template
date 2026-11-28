@@ -1,4 +1,6 @@
+import os
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from _source_snapshot import git, snapshot_bytes, tagged_source
@@ -15,6 +17,7 @@ def _fixture_repo(root: Path) -> Path:
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.email", "test@example.com")
     git(repo, "config", "user.name", "Test User")
+    git(repo, "config", "commit.gpgsign", "false")
     git(repo, "add", "-A")
     git(repo, "commit", "-m", "fixture")
     return repo
@@ -45,6 +48,25 @@ def test_modified_production_file_fails_the_fixture(tmp_path: Path, stage: bool)
         git(repo, "add", "template/README.md")
     with pytest.raises(pytest.fail.Exception, match=r"template/README\.md"):
         tagged_source(tmp_path, repo_root=repo)
+
+
+def test_fixture_commit_ignores_host_signing_configuration(tmp_path: Path) -> None:
+    global_config = tmp_path / "host.gitconfig"
+    global_config.write_text(
+        "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /nonexistent/gpg-for-template-fixture\n",
+        encoding="utf-8",
+    )
+    environment = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path / "host-home"),
+        "GIT_CONFIG_GLOBAL": str(global_config),
+        "GIT_CONFIG_SYSTEM": str(tmp_path / "nonexistent-system.gitconfig"),
+    }
+    with patch.dict(os.environ, environment, clear=True):
+        repo = _fixture_repo(tmp_path)
+
+    assert git(repo, "config", "--local", "commit.gpgsign") == "false\n"
+    assert git(repo, "rev-parse", "HEAD")
 
 
 def test_dirty_tests_directory_is_a_permitted_authoring_edit(tmp_path: Path) -> None:

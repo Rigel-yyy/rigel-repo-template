@@ -500,6 +500,29 @@ def test_readme_states_only_the_profile_dependencies(tmp_path: Path) -> None:
         assert "just setup" in text and "just check" in text and "just test" in text
 
 
+def test_minimal_readme_describes_stdlib_commands(tmp_path: Path) -> None:
+    plain_dst = tmp_path / "plain-readme"
+    docs_dst = tmp_path / "docs-readme"
+    common = {
+        "project_name": "Minimal Readme",
+        "project_slug": "minimal-readme",
+        "description": "Minimal with only standard-library helper commands",
+        "use_python": False,
+        "use_web_ts": False,
+    }
+    _render(plain_dst, {**common, "use_docs_check": False})
+    _render(docs_dst, {**common, "use_docs_check": True})
+
+    plain = (plain_dst / "README.md").read_text(encoding="utf-8")
+    docs = (docs_dst / "README.md").read_text(encoding="utf-8")
+    assert "both use" not in plain
+    assert "`just sync-labels`; it uses the standard library only" in plain
+    assert "`just setup` prints a message" in plain
+    assert "`just check` also prints a message" in plain
+    assert "both use the standard library only" in docs
+    assert "`just check` also runs `just check-docs`" in docs
+
+
 def test_rendered_just_test_fails_on_real_integration_failure(tmp_path: Path) -> None:
     dst = tmp_path / "failing-app"
     _render(dst, PYTHON_DEFAULT)
