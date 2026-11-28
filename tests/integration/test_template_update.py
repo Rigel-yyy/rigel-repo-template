@@ -175,8 +175,9 @@ def test_web_failure_fails_just_check(tmp_path: Path) -> None:
         text=True,
     )
     assert result.returncode != 0, "a failing vitest suite must fail just check"
-    combined = result.stdout + result.stderr
-    assert "Tests  1 failed" in combined
+    # Hosted CI uses ANSI colors even though this subprocess is captured rather than a TTY.
+    combined = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", result.stdout + result.stderr)
+    assert re.search(r"\bTests\s+1\s+failed\b", combined)
     assert "formats a greeting" in combined, "vitest must name the failing test"
 
 
